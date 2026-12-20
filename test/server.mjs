@@ -1,7 +1,7 @@
 // Lokalni server za testiranje. OFFSET=sekunde pomjera sat, REPLAY=1 pušta snimljenu utakmicu.
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
 import { handle } from '../lib/app.js';
-const pub = new URL('../public/', import.meta.url).pathname;
+const pub = process.env.PUB || new URL('../public/', import.meta.url).pathname;
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
 if (process.env.HOOK) await import(process.env.HOOK);
 http.createServer(async (req, res) => {

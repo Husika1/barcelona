@@ -8,7 +8,7 @@ export default async function (req, res) {
   try {
     let body = req.body; if (typeof body === 'string' && body) body = JSON.parse(body);
     const out = await handle({ method: req.method, path, query: Object.fromEntries(u.searchParams), body, headers: req.headers,
-      host: process.env.VERCEL_PROJECT_PRODUCTION_URL || req.headers.host, later: p => waitUntil(p) });
+      host: req.headers['x-forwarded-host'] || req.headers.host, later: p => waitUntil(p) });
     res.status(200).json(out);
   } catch (e) {
     const s = e.status || (e.code === 'NO_DB' ? 503 : 500);

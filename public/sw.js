@@ -1,4 +1,4 @@
-const V = '1.0.0';
+const V = '1.1.0';
 const SHELL = ['/', '/style.css', '/app.js', '/ui.js', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/badge.png',
   ...['barlow-latin-400', 'barlow-latin-ext-400', 'barlow-latin-500', 'barlow-latin-ext-500', 'barlow-latin-600', 'barlow-latin-ext-600', 'barlow-condensed-latin-700', 'barlow-condensed-latin-ext-700'].map(f => `/fonts/${f}-normal.woff2`)];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));

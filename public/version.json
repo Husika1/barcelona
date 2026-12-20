@@ -1,5 +1,8 @@
 {
-  "version": "1.0.0",
-  "name": "Prva verzija",
-  "notes": ["Utakmice uživo, vijesti na bosanskom, duel i chat."]
+  "version": "1.1.0",
+  "name": "Postavke",
+  "notes": [
+    "Novi tab Postavke.",
+    "Aplikacija se sama ažurira kad je otvoriš. U Postavkama je i dugme za ručno ažuriranje."
+  ]
 }
