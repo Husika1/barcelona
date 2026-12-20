@@ -1,9 +1,10 @@
 // Probni način: radi bez baze. Sve što uneseš ostaje na ovom telefonu.
-const NUR = { name: 'Nurija', number: 8, kit: { a: '#0B3FA0', b: '#F5BC1B', p: 'sash' } };
+const NUR = { name: 'Nurija', number: 8, kit: { p: 'barca', t: 'third' } };
 const BARCA = '83', GOAL = ['goal', 'pen', 'own'];
 const get = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const put = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
-let st = get('proba', null), data = get('pdata', null), live = null, timer = null, onChange = () => {}, rev = 1;
+let st = migrate(get('proba', null)), data = get('pdata', null), live = null, timer = null, onChange = () => {}, rev = 1;
+function migrate(s) { if (s?.me?.kit?.p === 'stripes' && s.me.kit.a === '#0B3FA0' && s.me.kit.b === '#A5113D') s.me.kit = { p: 'barca', t: 'home' }; return s; }
 export const bind = f => { onChange = f; };
 export const profileOf = () => st?.me || null;
 export const reset = () => { clearInterval(timer); live = null; st = null; try { localStorage.removeItem('proba'); } catch {} };

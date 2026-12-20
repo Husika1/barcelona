@@ -7,7 +7,7 @@ UA='Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 
 with sync_playwright() as p:
     b=p.chromium.launch(); er=[]
     def ctx(**k):
-        c=b.new_context(viewport={'width':390,'height':780},device_scale_factor=2,service_workers='block',**k); g=c.new_page(); g.on('pageerror',lambda e:er.append(str(e))); return g
+        c=b.new_context(viewport={'width':390,'height':780},device_scale_factor=2,service_workers='block',**k); c.route('**/en.wikipedia.org/**',lambda r:r.abort()); g=c.new_page(); g.on('pageerror',lambda e:er.append(str(e))); return g
     h=ctx(); h.goto(U); h.click('[data-form=kit] button.btn'); h.wait_for_selector('#sheet:not([hidden])',timeout=40000); inv=json.loads(sql("select val from barca.kv where key='invite'"))
     n=ctx(user_agent=UA); n.goto(U+'#poziv='+inv); n.wait_for_selector('[data-form=kit]'); n.click('[data-form=kit] button.btn'); n.wait_for_selector('#sheet:has-text("još jedan korak")',timeout=20000); n.wait_for_timeout(400); n.screenshot(path='/tmp/shots/iphone.png')
     href=n.evaluate("document.querySelector('link[rel=manifest]').href"); m=json.loads(subprocess.run(['curl','-s',href],capture_output=True,text=True).stdout); print('manifest:',m['name'],m['start_url'][:12]+'…',m['display'])

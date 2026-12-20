@@ -9,7 +9,7 @@ def rel(v):
 sql=lambda q:subprocess.run(['psql','-qtA',E['POSTGRES_URL'],'-c',q],capture_output=True,text=True).stdout.strip()
 sql('drop schema if exists barca cascade'); s=subprocess.Popen(['node','test/server.mjs'],env=E,stdout=subprocess.PIPE,text=True); s.stdout.readline(); U='http://localhost:8793/'
 with sync_playwright() as p:
-    b=p.chromium.launch(); c=b.new_context(viewport={'width':390,'height':844},device_scale_factor=2); g=c.new_page(); er=[]; g.on('pageerror',lambda e:er.append(str(e)))
+    b=p.chromium.launch(); c=b.new_context(viewport={'width':390,'height':844},device_scale_factor=2); c.route('**/en.wikipedia.org/**',lambda r:r.abort()); g=c.new_page(); er=[]; g.on('pageerror',lambda e:er.append(str(e)))
     ver=lambda:g.evaluate('APP_VERSION')
     g.goto(U); g.click('[data-form=kit] button.btn'); g.wait_for_selector('#sheet:not([hidden])',timeout=40000); g.click('#sheet [data-act=close]'); g.wait_for_timeout(1500); g.reload(); g.wait_for_selector('#nav button'); g.wait_for_timeout(1000); v0=ver()
     rel('2.0.0'); g.reload(); g.wait_for_selector('#sheet:has-text("Ažurirano na 2.0.0")',timeout=15000); print('automatski:',v0,'->',ver()); g.click('#sheet [data-act=close]')

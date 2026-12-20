@@ -12,7 +12,7 @@ errs=[]
 with sync_playwright() as p:
     b=p.chromium.launch()
     def ctx(n):
-        c=b.new_context(viewport={'width':390,'height':844},device_scale_factor=2,timezone_id='Europe/Sarajevo',locale='bs-BA',has_touch=True,is_mobile=True,service_workers='block'); g=c.new_page(); g.on('pageerror',lambda e:errs.append(f'{n}: {e}')); g.on('console',lambda m:errs.append(f'{n}: {m.text}') if m.type=='error' else None); return g
+        c=b.new_context(viewport={'width':390,'height':844},device_scale_factor=2,timezone_id='Europe/Sarajevo',locale='bs-BA',has_touch=True,is_mobile=True,service_workers='block'); c.route('**/en.wikipedia.org/**',lambda r:r.abort()); g=c.new_page(); g.on('pageerror',lambda e:errs.append(f'{n}: {e}')); g.on('console',lambda m:errs.append(f'{n}: {m.text}') if m.type=='error' else None); return g
     shot=lambda g,n:(g.wait_for_timeout(250),g.screenshot(path=f'{OUT}/{n}.png'))
     go=lambda g,t:(g.click(f'#nav [data-go={t}]'),g.wait_for_timeout(150))
     s=server('2026-12-19T15:30:00Z'); U='http://localhost:8790/'

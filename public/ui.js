@@ -1,4 +1,5 @@
-// Crteži i pomoćne funkcije bez stanja.
+// Crteži i pomoćne funkcije.
+import baked from './kits.js';
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const svg = (d, s = 24) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const P = {
@@ -24,15 +25,43 @@ function fill(k) {
 }
 const lum = h => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(v => v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };
 export function inkOn(k) { const l = k.p === 'plain' ? lum(k.a) : Math.max(lum(k.a), lum(k.b)); return l > .45 ? { f: '#14204A', s: '#fff' } : { f: '#fff', s: 'rgba(20,32,74,.55)' }; }
+// ---- Pravi dresovi Barcelone (kits.js, pa osvježenje sa servera)
+let KITS = baked;
+export const setKits = k => { if (k?.kits?.home) KITS = k; };
+export const kitsNow = () => KITS;
+export const KNAME = { home: 'Domaći', away: 'Gostujući', third: 'Treći', fourth: 'Četvrti' };
+const vec = t => KITS.kits[t] || KITS.kits.home;
+const total = b => b.reduce((x, y) => x + y[1], 0);
+function strips(b, x0, w, h, y0 = 0, vert) { const k = w / total(b); let x = x0; return b.map(([c, n]) => { const r = vert ? `<rect x="-3" y="${x.toFixed(2)}" width="16" height="${(n * k + .06).toFixed(2)}" fill="${c}"/>` : `<rect x="${x.toFixed(2)}" y="${y0}" width="${(n * k + .06).toFixed(2)}" height="${h}" fill="${c}"/>`; x += n * k; return r; }).join(''); }
+function drawKit(v, id) {
+  let o = strips(v.bands, 8, 16, 32);
+  if (v.zig) { const c = v.bands[1][0]; o += `<path d="M16 0${Array.from({ length: 22 }, (_, i) => `L${i % 2 ? 16 : 15.1} ${(i + .5) * 1.5}`).join('')}L17 33V0z" fill="${c}"/>`; }
+  if (v.fade) o += `<linearGradient id="f${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${v.fade.to}" stop-opacity="0"/><stop offset="1" stop-color="${v.fade.to}"/></linearGradient><rect x="8" y="${(3 + 26 * v.fade.y).toFixed(1)}" width="16" height="${(26 * (1 - v.fade.y)).toFixed(1)}" fill="url(#f${id})"/>`;
+  const sr = v.sr || v.sl;
+  o += `<clipPath id="l${id}"><path d="M0 0H9.200L8 13.500 0 20z"/></clipPath><clipPath id="r${id}"><path d="M32 0H22.800L24 13.500 32 20z"/></clipPath>`
+    + `<g clip-path="url(#l${id})"><g transform="matrix(-.868 .496 .496 .868 9 3)">${strips(v.sl, -.3, 8.6, 0, 0, true)}</g>${v.cuff ? `<path d="M2 7 4.500 14" stroke="${v.cuff}" stroke-width="2.200"/>` : ''}</g><g clip-path="url(#r${id})"><g transform="matrix(.868 .496 -.496 .868 23 3)">${strips(sr, -.3, 8.6, 0, 0, true)}</g>${v.cuff ? `<path d="M30 7 27.500 14" stroke="${v.cuff}" stroke-width="2.200"/>` : ''}</g>`;
+  if (v.collar) o += `<path d="M9 3C11 6.200 21 6.200 23 3" fill="none" stroke="${v.collar}" stroke-width="2"/>`;
+  return o;
+}
+// Boja zaglavlja prati domaći dres tekuće sezone
+export function heroStripes() { const b = vec('home').bands; const c = b.map(x => x[0]); if (new Set(c).size < 2) return null; let per = c.length; for (let i = 2; i < c.length; i++) if (c[i] === c[0]) { per = i; break; } const u = c.slice(0, per), w = Math.round(78 / u.length); return `repeating-linear-gradient(90deg,${u.map((h, i) => `${h} ${i * w}px ${(i + 1) * w}px`).join(',')})`; }
+// Koji dres je nošen na utakmici: po tipu iz izvora, uz provjeru boje
+export function kitOf(m) {
+  const u = m?.kits?.[m.home?.id === '83' ? 'home' : 'away']; if (!u) return { p: 'barca', t: 'home' };
+  if (u.type in KITS.kits && u.type !== 'fourth') return { p: 'barca', t: u.type };
+  const d = (a, b) => [1, 3, 5].reduce((s, i) => s + Math.abs(parseInt(a.slice(i, i + 2), 16) - parseInt(b.slice(i, i + 2), 16)), 0);
+  const near = Object.entries(KITS.kits).filter(([t]) => t !== 'gk').map(([t, v]) => [d(v.bands[0][0], u.color), t]).sort((x, y) => x[0] - y[0])[0];
+  return near[0] < 110 ? { p: 'barca', t: near[1] } : { p: 'plain', a: u.color, b: u.alt || u.color };
+}
 // Dres s leđa; uz ime i broj kad su zadani.
 export function jersey(k, { size = 28, num, name, label } = {}) {
-  const id = 'j' + (++n), t = inkOn(k); const nm = esc(name || ''); const L = (name || '').length;
-  return `<svg class="jersey" width="${size}" height="${size}" viewBox="0 0 32 32" role="img" aria-label="${esc(label || (name ? `Dres: ${name}, broj ${num}` : 'Dres'))}"><clipPath id="${id}"><path d="${BODY}"/></clipPath><g clip-path="url(#${id})">${fill(k)}</g><path d="${BODY}" fill="none" stroke="rgba(20,32,74,.35)" stroke-width="${size > 90 ? .35 : .9}" stroke-linejoin="round"/>
+  const id = 'j' + (++n), real = k.p === 'barca', v = real && vec(k.t), t = inkOn(real ? { p: 'x', a: v.bands[0][0], b: v.bands.at(-1)[0] } : k); const nm = esc(name || ''); const L = (name || '').length;
+  return `<svg class="jersey" width="${size}" height="${size}" viewBox="0 0 32 32" role="img" aria-label="${esc(label || (name ? `Dres: ${name}, broj ${num}` : 'Dres'))}"><clipPath id="${id}"><path d="${BODY}"/></clipPath><g clip-path="url(#${id})">${real ? drawKit(v, id) : fill(k)}</g><path d="${BODY}" fill="none" stroke="rgba(20,32,74,.35)" stroke-width="${size > 90 ? .35 : .9}" stroke-linejoin="round"/>
   ${name ? `<text x="16" y="10.600" text-anchor="middle" font-size="${L > 9 ? 2.6 : 3.2}" class="jt" fill="${t.f}" stroke="${t.s}" stroke-width=".5">${nm}</text>` : ''}
   ${num ? `<text x="16" y="${name ? 22.6 : 22}" text-anchor="middle" font-size="${name ? 13 : 12}" class="jt" fill="${t.f}" stroke="${t.s}" stroke-width="${name ? .7 : 1}">${esc(num)}</text>` : ''}</svg>`;
 }
 const K = (a, b, p = 'stripes') => ({ a, b: b || a, p });
-export const CLUB = { 83: K('#0B3FA0', '#A5113D'), 88: K('#1E6FD0', '#ffffff'), 89: K('#2460C4', '#ffffff'), 86: K('#ffffff', '', 'plain'), 1068: K('#C8202F', '#ffffff'), 244: K('#ffffff', '#1C8A4A'), 243: K('#ffffff', '', 'plain'),
+export const CLUB = { 83: { p: 'barca', t: 'home' }, 88: K('#1E6FD0', '#ffffff'), 89: K('#2460C4', '#ffffff'), 86: K('#ffffff', '', 'plain'), 1068: K('#C8202F', '#ffffff'), 244: K('#ffffff', '#1C8A4A'), 243: K('#ffffff', '', 'plain'),
   94: K('#ffffff', '', 'plain'), 97: K('#B3122A', '', 'plain'), 102: K('#FFE11A', '', 'plain'), 93: K('#D3202E', '#ffffff'), 96: K('#1B4FA8', '#ffffff'), 85: K('#8FC4EA', '', 'plain'), 99: K('#4FA3DC', '#ffffff'), 90: K('#2A5FC0', '#ffffff'),
   87: K('#ffffff', '#1D7A3B', 'plain'), 3751: K('#ffffff', '#1C8A4A', 'hoops'), 2922: K('#1857B0', '', 'plain'), 101: K('#ffffff', '#D3202E', 'sash'), 1538: K('#1E4FA8', '#A0173A'), 382: K('#86BDE6', '', 'plain'), 160: K('#10285C', '#D3202E', 'half'),
   3788: K('#D3202E', '#ffffff'), 2250: K('#13834B', '#ffffff', 'hoops'), 2572: K('#1F5FC4', '', 'plain'), 91: K('#ffffff', '#1F4FA8', 'plain'), 362: K('#7A1F45', '#8FC4EA', 'half'), 432: K('#F5A81B', '#A5113D', 'half'), 142: K('#D3202E', '#ffffff', 'half'), 124: K('#FFE11A', '#111111', 'plain'), 364: K('#C8102E', '', 'plain'), 359: K('#D3202E', '', 'plain'), 110: K('#0B2E8A', '#111111'), 437: K('#1F4FA8', '#ffffff'), 132: K('#D3172E', '', 'plain'), 360: K('#D3202E', '', 'plain'), 114: K('#2F9FD8', '', 'plain'), 104: K('#8E1B2E', '', 'plain'), 570: K('#1F4FA8', '#111111'), 134: K('#ffffff', '#D3202E', 'hoops') };

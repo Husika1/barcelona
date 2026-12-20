@@ -1,8 +1,8 @@
 {
-  "version": "1.2.0",
-  "name": "Probni način",
+  "version": "1.3.0",
+  "name": "Dresovi i kupovi",
   "notes": [
-    "Aplikacija radi i bez baze, pa je možeš isprobati odmah.",
-    "Probna utakmica u Duelu: pogodi, pa je pusti uživo za minutu."
+    "Pravi dresovi Barcelone za 2026/27, i oni se sami mijenjaju svake sezone.",
+    "Kup kralja i Superkup: put Barcelone i svi parovi u kosturu, u tabu Utakmica pod Kupovi."
   ]
 }

@@ -4,7 +4,7 @@ B={k:v for k,v in os.environ.items() if k!='POSTGRES_URL'}; B.update({'NODE_USE_
 def server(**k): s=subprocess.Popen(['node','test/server.mjs'],env={**B,**k},stdout=subprocess.PIPE,text=True); s.stdout.readline(); return s
 s=server(); U='http://localhost:8794/'
 with sync_playwright() as p:
-    b=p.chromium.launch(); c=b.new_context(viewport={'width':390,'height':844},device_scale_factor=2,service_workers='block'); g=c.new_page(); er=[]; g.on('pageerror',lambda e:er.append(str(e))); g.on('console',lambda m:er.append(m.text) if m.type=='error' else None)
+    b=p.chromium.launch(); c=b.new_context(viewport={'width':390,'height':844},device_scale_factor=2,service_workers='block'); c.route('**/en.wikipedia.org/**',lambda r:r.abort()); g=c.new_page(); er=[]; g.on('pageerror',lambda e:er.append(str(e))); g.on('console',lambda m:er.append(m.text) if m.type=='error' else None)
     sh=lambda n:(g.wait_for_timeout(250),g.screenshot(path=f'/tmp/shots/{n}.png'))
     t=time.time(); g.goto(U); g.wait_for_selector('[data-form=kit]'); g.click('[data-form=kit] button.btn'); g.wait_for_selector('#sheet:not([hidden])',timeout=40000); print('ulazak bez baze, s:',round(time.time()-t,1)); sh('p1'); g.click('#sheet [data-act=close]'); sh('p2')
     g.click('#nav [data-go=vijesti]'); print('dok čeka:',g.inner_text('#view')[-32:].strip()); g.wait_for_selector('.news,.lead',timeout=30000); g.wait_for_timeout(3000); sh('p3'); print('vijesti:',g.locator('.news,.lead').count(),'neprevedeno:',g.inner_text('#view').count('prevod stiže'))
