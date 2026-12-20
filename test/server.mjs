@@ -8,7 +8,7 @@ http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
   if (u.pathname.startsWith('/api/')) {
     let b = ''; for await (const c of req) b += c;
-    try { const out = await handle({ method: req.method, path: u.pathname.slice(5), query: Object.fromEntries(u.searchParams), body: b ? JSON.parse(b) : null, headers: req.headers, host: 'localhost', later: p => p }); res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(out)); }
+    try { const out = await handle({ method: req.method, path: u.pathname.slice(5), query: Object.fromEntries(u.searchParams), body: b ? JSON.parse(b) : null, headers: req.headers, host: 'localhost', later: p => p }); if (out?.__bin) { res.writeHead(200, { 'content-type': out.type, 'cache-control': 'private, max-age=31536000, immutable' }); return res.end(Buffer.from(out.__bin)); } res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(out)); }
     catch (e) { if (!e.status) console.error(e); res.writeHead(e.status || 500, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: e.message })); }
     return;
   }

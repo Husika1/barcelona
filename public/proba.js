@@ -74,7 +74,7 @@ export async function call(path, b) {
     case 'state': await refresh(); if (st.sim && !live && Date.now() >= Date.parse(st.sim.date)) simStop(); return build();
     case 'poll': return { rev, msgs: st.msgs.filter(m => m.id > +q.get('after')), reacts: {}, other: null };
     case 'match': return fetchJson('/api/probamatch?id=' + q.get('id'));
-    case 'msg': return say(1, 'text', b.link ? { text: b.text || '', link: b.link } : { text: b.text });
+    case 'msg': return say(1, 'text', b.audio ? { text: '', audio: { id: 0, dur: b.dur, peaks: b.peaks, src: 'data:audio/mpeg;base64,' + b.audio } } : b.link ? { text: b.text || '', link: b.link } : { text: b.text });
     case 'react': { const m = st.msgs.find(x => x.id === +b.id); if (m) { if (m.reacts[1] === b.e || !b.e) delete m.reacts[1]; else m.reacts[1] = b.e; save(); } return m?.reacts || {}; }
     case 'seen': st.seen = Math.max(st.seen || 0, b.id); put('proba', st); return {};
     case 'pred': { const xi = (b.xi || []).filter(Boolean); if (new Set(xi).size !== xi.length) throw err('Isti igrač je dva puta u sastavu'); const { match, formation, score, first, quick, joker, slots } = b; st.preds[match] = { data: { formation, score, first, quick, joker, slots, xi } }; save(); return { ok: true }; }

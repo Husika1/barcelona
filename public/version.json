@@ -1,8 +1,8 @@
 {
-  "version": "1.3.0",
-  "name": "Dresovi i kupovi",
+  "version": "1.4.0",
+  "name": "Glasovne poruke",
   "notes": [
-    "Pravi dresovi Barcelone za 2026/27, i oni se sami mijenjaju svake sezone.",
-    "Kup kralja i Superkup: put Barcelone i svi parovi u kosturu, u tabu Utakmica pod Kupovi."
+    "Chat: glasovne poruke. Dodirni mikrofon, pričaj, pa pošalji (do 3 minute).",
+    "Obavještenje o poruci ima Odgovori i 🔥. Na Androidu odgovaraš odmah iz obavještenja."
   ]
 }

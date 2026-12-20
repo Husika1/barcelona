@@ -1,12 +1,14 @@
 import { CLUB, esc, ic, jersey, club, hm, day, dayS, same, month, plural, ago, FORM, ROLE, spread, lines, setKits, kitsNow, KNAME, heroStripes, kitOf } from './ui.js';
 import * as PB from './proba.js';
 import { translate, short } from './tr.js';
+import { startRec, MAX_SEC } from './rec.js';
 const $ = s => document.querySelector(s); const view = $('#view'), nav = $('#nav'), comp = $('#composer'), sheet = $('#sheet');
 const LS = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }, del(k) { try { localStorage.removeItem(k); } catch {} } };
 let key = LS.get('key'), S = null, tab = 'pocetna', sub = null, filter = 'sve', fb = 0, tbl = 'liga', open = null, openM = null, draft = null, reveal = false, skew = 0, offline = false;
 // Ključ se pamti i u kolačiću: noviji iPhone ga prenese u instaliranu aplikaciju.
-const setKey = k => { key = k; LS.set('key', k); document.cookie = `kljuc=${k};path=/;max-age=31536000;samesite=lax${location.protocol === 'https:' ? ';secure' : ''}`; };
-const dropKey = () => { key = null; LS.del('key'); LS.del('state'); document.cookie = 'kljuc=;path=/;max-age=0'; };
+const toSW = m => navigator.serviceWorker?.ready.then(r => r.active?.postMessage(m)).catch(() => {});
+const setKey = k => { key = k; LS.set('key', k); if (k !== 'proba') toSW({ key: k }); document.cookie = `kljuc=${k};path=/;max-age=31536000;samesite=lax${location.protocol === 'https:' ? ';secure' : ''}`; };
+const dropKey = () => { toSW({ key: null }); key = null; LS.del('key'); LS.del('state'); document.cookie = 'kljuc=;path=/;max-age=0'; };
 // Dresovi sezone: telefon ih sam provjerava; nova sezona se pojavi čim je klub predstavi
 const useKits = k => { if (k && k.season < kitsNow().season) k = null; setKits(k); const h = heroStripes(); if (h) document.documentElement.style.setProperty('--stripes', h); };
 useKits(LS.get('kits'));
@@ -209,7 +211,57 @@ function played(o) {
 // ---------- Chat
 function bubble(m) {
   const me = m.player === S.me.id, r = Object.values(m.reacts || {}); const b = m.body;
+  if (b.audio) return `<div class="msg ${me ? 'me' : ''} ${r.length ? 'rx' : ''}">${voice(m)}</div>`;
   return `<div class="msg ${me ? 'me' : ''} ${r.length ? 'rx' : ''}"><button class="bub" data-act="react" data-id="${m.id}">${b.text ? linkify(esc(b.text)) : ''}${b.link ? `<a class="lc" href="${esc(b.link.url)}" target="_blank" rel="noopener"><b>${esc(b.link.title || b.link.url)}</b><br><span class="mut sm">${esc(b.link.source || new URL(b.link.url).hostname.replace('www.', ''))}</span></a>` : ''}${r.length ? `<span class="re">${r.map(esc).join('')}</span>` : ''}</button></div>`;
+}
+// ---------- Glasovne poruke
+const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const AU = { el: null, id: null, urls: new Map(), load: new Map() };
+function voice(m) {
+  const a = m.body.audio, on = AU.id === m.id && AU.el, pk = a.peaks?.length ? a.peaks : Array(32).fill(3), f = on ? (AU.el.currentTime / (AU.el.duration || a.dur)) : 0;
+  const t = on && AU.el.currentTime > 0 ? AU.el.currentTime : a.dur;
+  return `<div class="bub au" data-act="react" data-id="${m.id}"><button class="pl" data-act="play" data-id="${m.id}" aria-label="${on && !AU.el.paused ? 'Pauza' : 'Pusti glasovnu poruku'}">${ic(on && !AU.el.paused ? 'pause' : 'play', 22)}</button><span class="wf" aria-hidden="true">${pk.map((p, i) => `<i class="${i / pk.length < f ? 'on' : ''}" style="height:${4 + p * 2.4}px"></i>`).join('')}</span><span class="du">${mmss(t)}</span>${Object.values(m.reacts || {}).length ? `<span class="re">${Object.values(m.reacts).map(esc).join('')}</span>` : ''}</div>`;
+}
+const paintVoice = () => { const m = S?.msgs.find(x => x.id === AU.cur); if (!m) return; const el = view.querySelector(`.au[data-id="${m.id}"]`); if (el) el.outerHTML = voice(m); };
+async function audioUrl(m) { // snimak se preuzme unaprijed, pa dodir odmah pušta (iPhone to traži)
+  if (m.body.audio.src) return m.body.audio.src; if (AU.urls.has(m.id)) return AU.urls.get(m.id);
+  if (!AU.load.has(m.id)) AU.load.set(m.id, fetch(`/api/audio?id=${m.body.audio.id}`, { headers: { 'x-key': key } }).then(r => { if (!r.ok) throw new Error(); return r.blob(); }).then(b => { const u = URL.createObjectURL(b); AU.urls.set(m.id, u); return u; }).finally(() => AU.load.delete(m.id)));
+  return AU.load.get(m.id);
+}
+const prefetchVoice = () => S?.msgs.filter(m => m.body?.audio && !m.body.audio.src).slice(-12).forEach(m => audioUrl(m).catch(() => {}));
+function playVoice(t) {
+  const id = +t.dataset.id, m = S.msgs.find(x => x.id === id); if (!m) return;
+  const a = AU.el ||= new Audio(); a.preload = 'auto';
+  if (AU.cur === id && AU.id === id) { if (a.paused) a.play().catch(() => {}); else a.pause(); return paintVoice(); }
+  const prev = AU.cur; a.pause(); AU.cur = id; AU.id = id; const pm = prev && S.msgs.find(x => x.id === prev), pel = pm && view.querySelector(`.au[data-id="${prev}"]`); if (pel) pel.outerHTML = voice(pm);
+  a.ontimeupdate = paintVoice; a.onpause = a.onplay = paintVoice; a.onended = () => { AU.id = null; paintVoice(); AU.cur = null; };
+  const ready = AU.urls.get(id) || m.body.audio.src;
+  if (ready) { a.src = ready; a.play().catch(() => toast('Snimak se ne može pustiti.')); return paintVoice(); }
+  a.src = SILENT; a.play().catch(() => {}); // otključa zvuk dok traje dodir, pa pusti kad stigne
+  t.classList.add('wait'); audioUrl(m).then(u => { if (AU.cur !== id) return; a.src = u; return a.play(); }).catch(() => { toast('Snimak se nije preuzeo. Provjeri internet.'); AU.id = AU.cur = null; }).finally(paintVoice);
+}
+const SILENT = (() => { const n = 800, b = new DataView(new ArrayBuffer(44 + n)); const w = (o, s) => [...s].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0)));
+  w(0, 'RIFF'); b.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true); b.setUint32(24, 8000, true); b.setUint32(28, 8000, true); b.setUint16(32, 1, true); b.setUint16(34, 8, true); w(36, 'data'); b.setUint32(40, n, true); for (let i = 0; i < n; i++) b.setUint8(44 + i, 128);
+  return URL.createObjectURL(new Blob([b], { type: 'audio/wav' })); })();
+let rec = null;
+function recBar() {
+  const lv = rec?.r ? rec.r.level : 0;
+  return `<div class="rec">${rec.busy ? '<span class="f1 mut">Šaljem glasovnu poruku</span>' : `<button type="button" class="ri" data-r="x" aria-label="Obriši snimak">${ic('trash')}</button><span class="dot"></span><span class="rt">${mmss(rec.r?.sec || 0)}</span><span class="lv f1" aria-hidden="true">${[0.5, 0.8, 1, 0.7, 0.9, 0.6, 1, 0.75].map(k => `<i style="height:${6 + Math.round(lv * k * 22)}px"></i>`).join('')}</span><span class="mut sm">do ${MAX_SEC / 60} min</span>`}<button type="button" class="go" data-r="send" aria-label="Pošalji glasovnu poruku" ${rec.busy ? 'disabled' : ''}>${ic('send')}</button></div>`;
+}
+function recShow() { const f = comp.querySelector('form'), box = comp.querySelector('.recbox'); f.hidden = !!rec; box.hidden = !rec; if (rec) box.innerHTML = recBar(); }
+async function recStart() {
+  if (rec) return; rec = { r: null }; recShow();
+  try { rec.r = await startRec(); } catch (e) { rec = null; recShow(); return toast(e.message || 'Snimanje nije uspjelo.'); }
+  if (!rec) { /* otkazano dok je čekalo dozvolu */ return; }
+  navigator.vibrate?.(30); rec.t = setInterval(() => { if (!rec?.r) return; if (rec.r.sec >= MAX_SEC) return recSend(); const b = comp.querySelector('.recbox'); if (b && !rec.busy) b.innerHTML = recBar(); }, 150);
+}
+function recCancel() { if (!rec) return; clearInterval(rec.t); rec.r?.cancel(); rec = null; recShow(); }
+async function recSend() {
+  if (!rec?.r || rec.busy) return; clearInterval(rec.t); rec.busy = true; recShow();
+  try { const v = rec.out ||= await rec.r.stop(); if (v.dur < 0.6) { rec = null; recShow(); return toast('Drži duže, snimak je prekratak.'); }
+    const ok = await send({ audio: v.b64, dur: v.dur, peaks: v.peaks }); if (ok) { const m = S.msgs.at(-1); if (m?.body.audio) AU.urls.set(m.id, URL.createObjectURL(v.blob)); rec = null; } else rec.busy = false; }
+  catch (e) { rec.busy = false; toast('Snimak nije uspio.'); }
+  recShow();
 }
 const linkify = h => h.replace(/(^|\s)(https?:\/\/[^\s<]+)/g, '$1<a href="$2" target="_blank" rel="noopener" style="color:inherit">$2</a>');
 function card(m) {
@@ -232,17 +284,19 @@ function msgsHtml() {
 function chatTab() { return `${chatHead()}<div id="msgs" style="padding:4px 16px 14px">${msgsHtml()}</div>`; }
 const down = () => { view.scrollTop = view.scrollHeight; };
 function mountComposer() {
-  const on = tab === 'chat' && S; comp.hidden = !on; if (!on || comp.firstChild) return;
-  comp.innerHTML = `<form><textarea rows="1" placeholder="Napiši poruku" aria-label="Poruka" maxlength="1000"></textarea><button class="go" aria-label="Pošalji">${ic('send')}</button></form>`;
-  const f = comp.querySelector('form'), a = f.querySelector('textarea'); a.value = LS.get('txt') || '';
-  a.oninput = () => { LS.set('txt', a.value); a.style.height = '48px'; a.style.height = Math.min(120, a.scrollHeight + 2) + 'px'; }; a.onfocus = () => setTimeout(down, 250);
+  const on = tab === 'chat' && S; comp.hidden = !on; if (!on) recCancel(); if (!on || comp.firstChild) return;
+  comp.innerHTML = `<form><textarea rows="1" placeholder="Napiši poruku" aria-label="Poruka" maxlength="1000"></textarea><button class="go" aria-label="Pošalji"></button></form><div class="recbox" hidden></div>`;
+  const f = comp.querySelector('form'), a = f.querySelector('textarea'), g = f.querySelector('.go'), box = comp.querySelector('.recbox'); a.value = LS.get('txt') || '';
+  const btn = () => { const t = !!a.value.trim(); if (g.dataset.m === String(t)) return; g.dataset.m = t; g.innerHTML = ic(t ? 'send' : 'mic'); g.setAttribute('aria-label', t ? 'Pošalji' : 'Snimi glasovnu poruku'); };
+  box.onclick = e => { const r = e.target.closest('[data-r]')?.dataset.r; if (r === 'x') recCancel(); if (r === 'send') recSend(); };
+  a.oninput = () => { LS.set('txt', a.value); btn(); a.style.height = '48px'; a.style.height = Math.min(120, a.scrollHeight + 2) + 'px'; }; btn(); a.onfocus = () => setTimeout(down, 250);
   a.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && matchMedia('(pointer:fine)').matches) { e.preventDefault(); f.requestSubmit(); } };
-  f.onsubmit = async e => { e.preventDefault(); const t = a.value.trim(); if (!t) return; a.value = ''; a.oninput(); if (!(await send({ text: t }))) { a.value = t; a.oninput(); } a.focus(); };
+  f.onsubmit = async e => { e.preventDefault(); const t = a.value.trim(); if (!t) return recStart(); a.value = ''; a.oninput(); if (!(await send({ text: t }))) { a.value = t; a.oninput(); } a.focus(); };
 }
 async function send(b) { try { const m = await api('msg', b); if (!S.msgs.some(x => x.id === m.id)) S.msgs.push(m); if (tab === 'chat') { $('#msgs').innerHTML = msgsHtml(); down(); } return true; } catch (e) { toast(e.message); return false; } }
 const lastId = () => S.msgs.at(-1)?.id || 0; const mySeen = () => Math.max(S.me.seen, LS.get('seen') || 0);
 const unread = () => S.msgs.filter(m => m.id > mySeen() && m.player !== S.me.id).length;
-function markSeen() { const id = lastId(); if (id > mySeen() && document.visibilityState === 'visible') { LS.set('seen', id); S.me.seen = id; api('seen', { id }).catch(() => {}); } }
+function markSeen() { if (document.visibilityState === 'visible') navigator.serviceWorker?.ready.then(r => r.getNotifications({ tag: 'chat' })).then(ns => ns.forEach(n => n.close())).catch(() => {}); const id = lastId(); if (id > mySeen() && document.visibilityState === 'visible') { LS.set('seen', id); S.me.seen = id; api('seen', { id }).catch(() => {}); } }
 
 // ---------- Prozori
 const show = h => { sheet.innerHTML = `<div role="dialog" aria-modal="true">${h}</div>`; sheet.hidden = false; }; const close = () => { sheet.hidden = true; sheet.innerHTML = ''; pick = null; };
@@ -310,11 +364,11 @@ function render(force) {
   if (tab === 'vijesti' && filter === 'stranice' && !force && view.querySelector('iframe')) return;
   const y = view.scrollTop, bottom = view.scrollHeight - view.clientHeight - y < 80;
   view.innerHTML = { pocetna: home, utakmica: matchTab, vijesti: newsTab, duel: duelTab, chat: chatTab, postavke: settingsTab }[tab]();
-  if (tab === 'chat') { markSeen(); if (force || bottom) down(); else view.scrollTop = y; } else view.scrollTop = force ? 0 : y;
+  if (tab === 'chat') { markSeen(); prefetchVoice(); if (force || bottom) down(); else view.scrollTop = y; } else view.scrollTop = force ? 0 : y;
   const bw = view.querySelector('.brw'); if (bw && cupX !== cup) { bw.scrollLeft = +bw.dataset.x; cupX = cup; } else if (bw) bw.scrollLeft = cupS; if (bw) bw.onscroll = () => { cupS = bw.scrollLeft; }; if (!bw) cupX = null;
   document.querySelector('meta[name=theme-color]').content = ['pocetna', 'utakmica'].includes(tab) ? '#0B3FA0' : '#ffffff';
 }
-function go(t, o = {}) { tab = t; if (t === 'postavke') readPush(); if (o.sub) sub = o.sub; else if (t !== 'utakmica') { sub = null; shown = null; } history.replaceState(null, '', '#' + t); render(true); }
+function go(t, o = {}) { tab = t; if (t === 'postavke') readPush(); if (o.sub) sub = o.sub; else if (t !== 'utakmica') { sub = null; shown = null; } history.replaceState(null, '', '#' + t); render(true); if (t === 'chat') poll(); }
 // Što server nije stigao prevesti, prevede telefon i zapamti.
 const TR = LS.get('tr') || {}; let trBusy = false;
 const applyTr = s => { for (const n of s.news) if (!n.tr && TR[n.id]) { n.title = TR[n.id][0]; n.descr = TR[n.id][1]; n.tr = true; } };
@@ -365,6 +419,7 @@ const act = {
   hist: t => { open = open === t.dataset.id ? null : t.dataset.id; render(); },
   stake: () => ask('Ulog mjeseca', S.duel.stake?.text, 'Ko izgubi, plaća ćevape', 'Sačuvaj ulog', async v => { try { await api('stake', { text: v }); await load(); } catch (e) { toast(e.message); } }),
   rules: () => { const R = S.rules.POINTS; show(`<div class="row sp"><h2 style="font-size:21px">Kako se boduje</h2><button class="icon" data-act="close" aria-label="Zatvori">${ic('x')}</button></div>${[['Tačan rezultat', R.exact], ['Pogođen samo ishod', R.outcome], ['Prvi strijelac Barcelone', R.first], ['Svaki pogođen igrač u sastavu', R.player], ['Svih 11 pogođeno, dodatno', R.allXi], ['Svako brzo pitanje', R.quick]].map(([a, b]) => `<div class="set"><span>${a}</span><b>${b}</b></div>`).join('')}<p style="margin-top:14px">Džoker duplira sve bodove, jednom mjesečno. Sastav se zaključava ${S.rules.LINEUP_LOCK_MIN} minuta prije početka, prije nego što izađe zvanični. Ostalo se zaključava na početku.</p><p class="mut sm" style="margin-top:8px">Računa se konačan rezultat s produžecima, bez penala.</p>`); },
+  play: t => playVoice(t),
   react: t => { if (getSelection().toString()) return; const id = +t.dataset.id, m = S.msgs.find(x => x.id === id); pick = async e => { const k = String(S.me.id); if (m.reacts[k] === e) delete m.reacts[k]; else m.reacts[k] = e; render(); api('react', { id, e }).catch(x => toast(x.message)); }; show(`<div class="row sp" style="font-size:32px">${['🔥', '👏', '😂', '😡', '💙', '❤️'].map(e => `<button data-act="pick" data-id="${e}" style="width:48px;height:52px;text-align:center" aria-label="Reakcija ${e}">${e}</button>`).join('')}</div><button class="btn s" style="margin-top:12px" data-act="copy" data-id="${id}">Kopiraj poruku</button>`); },
   copy: t => { const b = S.msgs.find(x => x.id === +t.dataset.id).body; navigator.clipboard?.writeText(b.text || b.link?.url || ''); close(); toast('Kopirano.'); },
   push: async t => { t.disabled = true; try { if (await enablePush()) toast('Notifikacije su uključene.'); } catch (e) { toast(`Nije uspjelo: ${e.message}`); } close(); PS = null; readPush(); t.disabled = false; }, testpush: async () => { try { await api('testpush', {}); toast('Poslano. Treba stići za par sekundi.'); } catch (e) { toast(e.message); } },
@@ -406,7 +461,7 @@ async function doUpdate() {
     const r = await navigator.serviceWorker?.getRegistration(); await Promise.race([r?.update(), new Promise(x => setTimeout(x, 5000))]);
     const w = r?.installing || r?.waiting; // sačekaj da se nova verzija preuzme, pa tek onda osvježi
     if (w && w.state !== 'activated') await new Promise(x => { w.addEventListener('statechange', () => w.state === 'activated' && x()); setTimeout(x, 10000); });
-    for (const k of await caches.keys()) if (k !== NV?.version) await caches.delete(k);
+    for (const k of await caches.keys()) if (k !== NV?.version && k !== 'kljuc') await caches.delete(k);
   } catch {}
   location.reload();
 }
@@ -443,7 +498,7 @@ async function start() {
     kit = { invite: inv, name: inv ? 'Nurija' : 'Husein', number: inv ? '8' : '10', kit: { p: 'barca', t: inv ? 'third' : 'home' }, ...(pre && { name: pre.name, number: String(pre.number), kit: { ...pre.kit } }) }; redrawKit(); if (pre) toast('Baza je povezana. Potvrdi dres za pravu igru.'); }
   catch (e) { fail(e); }
 }
-if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js').catch(() => {}); navigator.serviceWorker.addEventListener('message', e => { if (e.data.go) { const t = e.data.go.split('#')[1]; if (t && S) go(t); } poll(); }); }
+if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js').catch(() => {}); navigator.serviceWorker.addEventListener('message', e => { if (e.data.go) { const t = e.data.go.split('#')[1]; if (t && S) go(t); if (e.data.write) setTimeout(() => comp.querySelector('textarea')?.focus(), 300); } poll(); }); }
 PB.bind(async () => { if (!S || !isP()) return; S = await PB.call('state'); applyTr(S); translateHere(); render(tab === 'chat' && sheet.hidden); });
 // iPhone tastatura prekrije dno ekrana, pa visinu pratimo sami.
 if (iOS && window.visualViewport) visualViewport.addEventListener('resize', () => { const up = innerHeight - visualViewport.height > 80; document.body.style.height = up ? visualViewport.height + 'px' : ''; nav.style.display = up ? 'none' : ''; scrollTo(0, 0); if (up && tab === 'chat') down(); });
