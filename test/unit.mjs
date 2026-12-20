@@ -11,3 +11,8 @@ const r = score({ score: { h: 2, a: 0 }, first: 'none', quick: { prima: true, ra
 const v = webpush.generateVAPIDKeys(); const e = crypto.createECDH('prime256v1'); e.generateKeys(); webpush.setVapidDetails('https://example.com', v.publicKey, v.privateKey);
 const d = webpush.generateRequestDetails({ endpoint: 'https://fcm.googleapis.com/fcm/send/x', keys: { p256dh: e.getPublicKey('base64url'), auth: crypto.randomBytes(16).toString('base64url') } }, 'test', { TTL: 60 }); assert.equal(d.method, 'POST'); assert.ok(d.headers.Authorization);
 console.log('jedinični testovi u redu');
+import { parseRss, parseFcb as pf, parseYt } from '../lib/news.js';
+assert.deepEqual(parseRss('<item><title>A &amp; B</title><link>https://a.b/c</link><pubDate>Sun, 20 Dec 2026 09:00:00 GMT</pubDate><enclosure url="https://i/x?a=1&amp;b=2"/></item>', {}).map(x => [x.title, x.img]), [['A & B', 'https://i/x?a=1&b=2']]);
+assert.equal(pf('<a href="/en/football/first-team/news/1/x" ><div data-img-src="https://i/y"></div><div class="thumbnail__title">Pedri back</div><time>2 hrs ago</time></a>').length, 1);
+assert.equal(parseYt('<entry><title>FC BARCELONA 3 vs 0 X</title><link rel="alternate" href="https://y/watch?v=1"/><published>2026-12-19T22:31:49+00:00</published></entry>').length, 1);
+console.log('čitači vijesti u redu');

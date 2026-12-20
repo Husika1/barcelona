@@ -1,4 +1,6 @@
 import { esc, ic, jersey, club, hm, day, dayS, same, month, plural, ago, FORM, ROLE, spread, lines } from './ui.js';
+import * as PB from './proba.js';
+import { translate, short } from './tr.js';
 const $ = s => document.querySelector(s); const view = $('#view'), nav = $('#nav'), comp = $('#composer'), sheet = $('#sheet');
 const LS = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }, del(k) { try { localStorage.removeItem(k); } catch {} } };
 let key = LS.get('key'), S = null, tab = 'pocetna', sub = null, filter = 'sve', fb = 0, tbl = 'liga', open = null, openM = null, draft = null, reveal = false, skew = 0, offline = false;
@@ -8,7 +10,9 @@ const dropKey = () => { key = null; LS.del('key'); LS.del('state'); document.coo
 const BARCA = '83', now = () => Date.now() + skew;
 const TABS = [['pocetna', 'Početna', 'home'], ['utakmica', 'Utakmica', 'match'], ['vijesti', 'Vijesti', 'news'], ['duel', 'Duel', 'duel'], ['chat', 'Chat', 'chat'], ['postavke', 'Postavke', 'gear']];
 
+let proba = false; const isP = () => proba || key === 'proba';
 async function api(path, body) {
+  if (isP() && path !== 'hello') return PB.call(path, body);
   const r = await fetch('/api/' + path, { method: body ? 'POST' : 'GET', headers: { ...(key && { 'x-key': key }), ...(body && { 'content-type': 'application/json' }) }, body: body ? JSON.stringify(body) : undefined });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw Object.assign(new Error(d.error || 'Server ne odgovara. Pokušaj ponovo.'), { status: r.status, code: d.code });
@@ -28,7 +32,7 @@ const when = m => `${day(m.date)}${m.tbc ? ', termin nije potvrđen' : ` u ${hm(
 
 // ---------- Početna
 function home() {
-  const live = S.live && isLive(S.live) ? S.live : null; const nm = S.duel.next?.match; let hero;
+  const live = S.live && isLive(S.live) ? S.live : null; const nm = S.proba ? S.nextReal : S.duel.next?.match; let hero;
   if (live) hero = `<button class="f1" data-go="utakmica" style="width:100%;text-align:center;color:#fff"><div class="d opp">${esc(live.home.name)} – ${esc(live.away.name)}</div><div class="d num sc">${sc(live)}</div><div class="lab">${clockTxt(live)}</div></button>`;
   else if (nm) {
     const ms = Date.parse(nm.date) - now(); const dd = Math.floor(ms / 864e5), hh = Math.floor(ms % 864e5 / 36e5), mm = Math.floor(ms % 36e5 / 6e4); let big, lab;
@@ -39,9 +43,10 @@ function home() {
   const done = S.schedule.filter(m => m.state === 'post' && m.slug !== 'club.friendly').slice(-5);
   const res = m => { const b = m.home.id === BARCA ? m.home : m.away, x = opp(m); return b.score > x.score ? 'P' : b.score < x.score ? 'I' : 'N'; };
   return `<header class="st hero"><div class="row sp top"><span>Barcelona</span></div>${hero}</header>
+  ${S.proba ? `<div class="sec"><button class="box row sp g12" data-go="duel" style="width:100%"><span class="f1"><b>Probni način</b><br><span class="mut sm">Sve što uneseš ostaje na ovom telefonu. U Duelu možeš pustiti probnu utakmicu.</span></span><span class="lnk">Duel</span></button></div>` : ''}
   ${nm && !live ? `<div class="sec row sp"><div class="f1"><h2>${esc(nm.home.name)} – ${esc(nm.away.name)}</h2><div class="mut">${esc(nm.league)}, ${when(nm)}</div></div><div class="row" style="gap:2px">${jersey(club(nm.home.id), { size: 34 })}${jersey(club(nm.away.id), { size: 34 })}</div></div>` : ''}
   ${iOS && !standalone ? '<div class="sec"><button class="btn b" data-act="ios">Dodaj na početni ekran</button></div>' : ''}
-  ${!o ? `<div class="sec"><button class="btn" data-act="invite">Pošalji poziv prijatelju</button></div>` : nm && !mine && now() < S.duel.next.lockAll ? `<div class="sec"><button class="btn" data-go="duel">Pošalji prognozu</button></div>` : ''}
+  ${!o ? `<div class="sec"><button class="btn" data-act="invite">Pošalji poziv prijatelju</button></div>` : nm && !mine && !S.sim && now() < S.duel.next.lockAll ? `<div class="sec"><button class="btn" data-go="duel">Pošalji prognozu</button></div>` : ''}
   ${o ? `<div class="sec"><button class="hr sc2" data-go="duel" style="width:100%"><span class="row g8">${jersey(S.me.kit, { size: 46, num: S.me.number })}<b class="cut">${esc(S.me.name)}</b></span><span class="d" style="font-size:40px"><span style="color:var(--g)">${S.duel.total[S.me.id]}</span>:${S.duel.total[o.id]}</span><span class="row g8" style="justify-content:flex-end"><b class="cut">${esc(o.name)}</b>${jersey(o.kit, { size: 46, num: o.number })}</span></button></div>` : ''}
   ${l ? `<div class="sec"><button class="hr row sp" data-act="match" data-id="${l.id}" style="width:100%"><span class="f1"><span class="mut sm">Zadnja utakmica</span><br><b style="font-size:17px">${esc(l.home.name)} ${sc(l)} ${esc(l.away.name)}</b></span><span class="row" style="gap:3px" aria-label="Forma">${done.map((m, i) => `<span class="w ${spoil(m) ? 'N' : res(m)}">${spoil(m) ? '?' : res(m)}</span>`).join('')}</span></button></div>` : ''}
   ${S.news.length ? `<div class="sec"><div class="hr row sp"><h2>Najbitnije vijesti</h2><button class="lnk" data-go="vijesti">Sve</button></div>${[...S.news].filter(n => now() - new Date(n.at) < 2 * 864e5).sort((a, b) => b.score - a.score).slice(0, 3).map(newsRow).join('')}</div>` : ''}
@@ -98,7 +103,7 @@ function newsTab() {
   const L = S.news.filter(n => filter === 'sve' ? n.topic !== 'glasine' || n.score >= 5 : filter === 'zvanicno' ? n.official : n.topic === filter);
   const lead = filter === 'sve' ? L.filter(n => now() - new Date(n.at) < 36 * 36e5).sort((a, b) => b.score - a.score)[0] : null;
   let last = '';
-  const body = filter === 'stranice' ? pages() : `${lead ? `<button class="st lead" data-act="news" data-id="${lead.id}" style="width:100%"><span class="plate"><h2 style="font-size:20px">${esc(lead.title)}</h2>${srcLine(lead)}</span></button>` : ''}${L.filter(n => n !== lead).map(n => { const d = same(n.at, now()) ? 'Danas' : same(n.at, now() - 864e5) ? 'Jučer' : day(n.at); const h = d !== last ? `<h3 class="mut" style="margin-top:18px;font-weight:500">${d[0].toUpperCase() + d.slice(1)}</h3>` : ''; last = d; return h + newsRow(n); }).join('') || (lead ? '' : '<p class="mut" style="padding:24px 0">Ovdje trenutno nema ničega bitnog.</p>')}`;
+  const body = filter === 'stranice' ? pages() : `${lead ? `<button class="st lead" data-act="news" data-id="${lead.id}" style="width:100%"><span class="plate"><h2 style="font-size:20px">${esc(lead.title)}</h2>${srcLine(lead)}</span></button>` : ''}${L.filter(n => n !== lead).map(n => { const d = same(n.at, now()) ? 'Danas' : same(n.at, now() - 864e5) ? 'Jučer' : day(n.at); const h = d !== last ? `<h3 class="mut" style="margin-top:18px;font-weight:500">${d[0].toUpperCase() + d.slice(1)}</h3>` : ''; last = d; return h + newsRow(n); }).join('') || (lead ? '' : `<p class="mut" style="padding:24px 0">${S.newsLoading ? 'Učitavam i prevodim vijesti…' : 'Ovdje trenutno nema ničega bitnog.'}</p>`)}`;
   return `<div class="sec" style="padding-top:calc(20px + var(--st))"><h1>Vijesti</h1></div><div class="chips">${F.map(([k, t]) => `<button class="${k === filter ? 'on' : ''}" data-act="filter" data-k="${k}">${t}</button>`).join('')}</div><div style="padding:0 20px">${body}</div><div class="end"></div>`;
 }
 function pages() {
@@ -119,7 +124,13 @@ function duelTab() {
   const o = other(), n = S.duel.next, D = S.duel;
   const top = `<div class="sec" style="padding-top:calc(18px + var(--st))"><div class="sc2"><div>${jersey(S.me.kit, { size: 112, num: S.me.number, name: S.me.name }).replace('class="jersey"', 'class="jersey" style="margin:auto"')}</div><div><div class="d"><span style="color:var(--g)">${D.total[S.me.id]}</span>:${o ? D.total[o.id] : 0}</div><div class="mut sm" style="margin-top:8px">${month(now())} ${D.month[S.me.id]}:${o ? D.month[o.id] : 0}</div></div><div>${o ? jersey(o.kit, { size: 112, num: o.number, name: o.name }).replace('class="jersey"', 'class="jersey" style="margin:auto"') : `<button class="btn s" data-act="invite">Pozovi prijatelja</button>`}</div></div>
     <button class="box row sp" data-act="stake" style="width:100%;margin-top:14px;min-height:48px;padding:8px 14px"><span class="f1">${D.stake ? `<span class="mut sm">Ulog mjeseca</span><br><b>${esc(D.stake.text)}</b>` : 'Dogovorite ulog mjeseca'}</span><span class="lnk">${D.stake ? 'Promijeni' : 'Dodaj'}</span></button></div>`;
-  return top + (n ? predict(n, o) : '<p class="sec mut">Nema zakazane utakmice.</p>') + motmBox() + played(o) + `<div class="sec"><button class="lnk" data-act="rules">Kako se boduje</button></div><div class="end"></div>`;
+  return top + simBox() + (n ? predict(n, o) : '<p class="sec mut">Nema zakazane utakmice.</p>') + motmBox() + played(o) + `<div class="sec"><button class="lnk" data-act="rules">Kako se boduje</button></div><div class="end"></div>`;
+}
+function simBox() {
+  if (!S.proba || !S.last?.lineups?.home) return ''; const s = S.sim, x = opp(S.last).name;
+  if (!s) return `<div class="sec"><div class="box"><b>Probna utakmica</b><p style="margin:2px 0 10px">Pogađaj ${esc(S.last.home.name)} – ${esc(S.last.away.name)} kao da još nije odigrana, pa je pusti uživo za jednu minutu.</p><button class="btn b" data-act="sim">Isprobaj</button></div></div>`;
+  if (s.live) return `<div class="sec"><div class="st" style="--w:35px;border-radius:8px;padding:14px;display:flex;align-items:center;justify-content:space-between"><span class="plate" style="padding:6px 12px;font-weight:600">${clockTxt(S.live)}</span><span class="d" style="font-size:44px">${sc(S.live)}</span><button class="plate" style="padding:8px 12px;font-weight:600" data-go="chat">U chat</button></div></div>`;
+  return `<div class="sec"><div class="box"><b>Probna utakmica</b><p style="margin:2px 0 10px">${s.ready ? 'Prognoza je poslana. Sad pusti utakmicu i prati golove na Početnoj i u Chatu.' : 'Sastavi ekipu, pogodi rezultat i pošalji prognozu ispod.'}</p>${s.ready ? '<button class="btn" data-act="simplay">Pusti utakmicu</button>' : ''}<button class="lnk" data-act="simstop" style="margin-top:6px">Prekini probu</button></div></div>`;
 }
 function predict(n, o) {
   const m = n.match, t = now(), mine = n.preds[S.me.id], his = o && n.preds[o.id]; const lockX = t >= n.lockXi, lockA = t >= n.lockAll;
@@ -167,7 +178,7 @@ function card(m) {
 }
 function chatHead() {
   const o = other(), l = S.live && isLive(S.live) ? S.live : null;
-  return `<header class="row sp" style="padding:calc(12px + var(--st)) 20px 12px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#fff;z-index:3"><span class="row g12">${o ? jersey(o.kit, { size: 46, num: o.number }) : ''}<span><span class="d" style="font-size:32px;display:block">${o ? esc(o.name) : 'Chat'}</span><span class="sm" style="color:${o?.online ? 'var(--ok)' : 'var(--mut)'};font-weight:500" id="pres">${o ? (o.online ? 'u aplikaciji' : 'nije u aplikaciji') : 'Čeka se prijatelj'}</span></span></span>${l ? `<button data-go="utakmica" style="text-align:right"><span class="d" style="font-size:32px;display:block">${sc(l)}</span><span class="mut sm">${clockTxt(l)}</span></button>` : ''}</header>`;
+  return `<header class="row sp" style="padding:calc(12px + var(--st)) 20px 12px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#fff;z-index:3"><span class="row g12">${o ? jersey(o.kit, { size: 46, num: o.number }) : ''}<span><span class="d" style="font-size:32px;display:block">${o ? esc(o.name) : 'Chat'}</span><span class="sm" style="color:${o?.online ? 'var(--ok)' : 'var(--mut)'};font-weight:500" id="pres">${o ? (S.proba ? 'probni igrač' : o.online ? 'u aplikaciji' : 'nije u aplikaciji') : 'Čeka se prijatelj'}</span></span></span>${l ? `<button data-go="utakmica" style="text-align:right"><span class="d" style="font-size:32px;display:block">${sc(l)}</span><span class="mut sm">${clockTxt(l)}</span></button>` : ''}</header>`;
 }
 function msgsHtml() {
   let last = 0; const o = other(); const ms = S.msgs; const mine = [...ms].reverse().find(m => m.player === S.me.id);
@@ -214,14 +225,14 @@ function settingsTab() {
   <div class="set"><span class="f1"><b>Ažuriraj automatski</b><br><span class="mut sm">Nova verzija se preuzme sama kad otvoriš aplikaciju</span></span><button class="sw" role="switch" aria-label="Ažuriraj automatski" aria-checked="${autoUpd()}" data-act="auto"></button></div>
   <button class="set" data-act="update"><span><b>Verzija ${window.APP_VERSION}</b></span><span class="lnk">Provjeri ažuriranje</span></button>
   <h2 style="margin:24px 0 2px">Notifikacije</h2>
-  ${PS === 'on' ? `<button class="set" data-act="testpush"><b>Uključene na ovom telefonu</b><span class="lnk">Isprobaj</span></button>` : PS === 'off' ? `<button class="btn" data-act="push" style="margin:12px 0">Uključi notifikacije</button>` : PS ? `<p class="box" style="margin:12px 0">${PS === 'install' ? 'Na iPhoneu prvo dodaj aplikaciju na početni ekran: Podijeli, pa Dodaj na početni ekran.' : PS === 'denied' ? 'Notifikacije su blokirane. Dozvoli ih u postavkama telefona za ovu aplikaciju.' : 'Ovaj preglednik ne podržava notifikacije.'}</p>` : ''}
+  ${S.proba ? '<p class="box" style="margin:12px 0">Notifikacije, pravi chat i poziv za Nuriju rade kad povežemo bazu.</p>' : PS === 'on' ? `<button class="set" data-act="testpush"><b>Uključene na ovom telefonu</b><span class="lnk">Isprobaj</span></button>` : PS === 'off' ? `<button class="btn" data-act="push" style="margin:12px 0">Uključi notifikacije</button>` : PS ? `<p class="box" style="margin:12px 0">${PS === 'install' ? 'Na iPhoneu prvo dodaj aplikaciju na početni ekran: Podijeli, pa Dodaj na početni ekran.' : PS === 'denied' ? 'Notifikacije su blokirane. Dozvoli ih u postavkama telefona za ovu aplikaciju.' : 'Ovaj preglednik ne podržava notifikacije.'}</p>` : ''}
   ${sw('match', p.match !== false, 'Golovi, sastav i kartoni')}${sw('news', p.news !== false, 'Najbitnije vijesti', 'Najviše četiri dnevno')}
   <div class="set"><span class="f1"><b>Odgodi golove</b><br><span class="mut sm">Da ne stignu prije TV prijenosa</span></span><select class="inp" style="width:auto;height:44px;font-size:16px" data-chg="delay" aria-label="Odgoda">${[[0, 'Odmah'], [30, '30 s'], [60, '1 min'], [120, '2 min'], [180, '3 min']].map(([v, l]) => `<option value="${v}" ${v === (p.delay || 0) ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
   <h2 style="margin:24px 0 2px">Ostalo</h2>
   ${sw('spoiler', !!p.spoiler, 'Sakrij rezultate', 'Kad utakmicu gledaš kasnije')}
   ${S.invite ? '<button class="set" data-act="invite"><b>Poziv za prijatelja</b><span class="lnk">Pošalji</span></button>' : ''}
-  <div class="set"><span class="f1"><b>E-mail za prevod</b><br><span class="mut sm">Nije obavezno. Povećava dnevni limit besplatnog prevoda.</span></span><button class="lnk" data-act="email">${S.email ? 'Promijeni' : 'Dodaj'}</button></div>
-  <button class="set" data-act="mykey"><span class="f1"><b>Moj link za drugi telefon</b><br><span class="mut sm">Ne šalji ga nikome, s njim se ulazi kao ti</span></span><span class="lnk">Kopiraj</span></button></div><div class="end"></div>`;
+  ${S.proba ? '<button class="set" data-act="wipe"><span class="f1"><b>Obriši probne podatke</b><br><span class="mut sm">Dres, poruke i prognoze na ovom telefonu</span></span><span class="lnk">Obriši</span></button>' : `<div class="set"><span class="f1"><b>E-mail za prevod</b><br><span class="mut sm">Nije obavezno. Povećava dnevni limit besplatnog prevoda.</span></span><button class="lnk" data-act="email">${S.email ? 'Promijeni' : 'Dodaj'}</button></div>
+  <button class="set" data-act="mykey"><span class="f1"><b>Moj link za drugi telefon</b><br><span class="mut sm">Ne šalji ga nikome, s njim se ulazi kao ti</span></span><span class="lnk">Kopiraj</span></button>`}</div><div class="end"></div>`;
 }
 function newsSheet(n) {
   show(`<div class="row sp"><span class="mut">${TOP[n.topic] || ''}</span><button class="icon" data-act="close" aria-label="Zatvori">${ic('x')}</button></div><h2 style="font-size:24px;margin-top:4px">${esc(n.title)}</h2>${srcLine(n)}${n.descr ? `<p style="margin-top:12px;font-size:17px">${esc(n.descr)}</p>` : ''}${n.also.length ? `<p class="mut sm" style="margin-top:10px">Objavili su i: ${n.also.map(esc).join(', ')}</p>` : ''}<a class="btn b" style="margin-top:18px;text-decoration:none" href="${esc(n.url)}" target="_blank" rel="noopener">Pročitaj na izvoru</a><button class="btn s" style="margin-top:10px" data-act="tochat" data-id="${n.id}">Pošalji u chat</button>`);
@@ -258,8 +269,16 @@ function render(force) {
   document.querySelector('meta[name=theme-color]').content = ['pocetna', 'utakmica'].includes(tab) ? '#0B3FA0' : '#ffffff';
 }
 function go(t, o = {}) { tab = t; if (t === 'postavke') readPush(); if (o.sub) sub = o.sub; else if (t !== 'utakmica') { sub = null; shown = null; } history.replaceState(null, '', '#' + t); render(true); }
+// Što server nije stigao prevesti, prevede telefon i zapamti.
+const TR = LS.get('tr') || {}; let trBusy = false;
+const applyTr = s => { for (const n of s.news) if (!n.tr && TR[n.id]) { n.title = TR[n.id][0]; n.descr = TR[n.id][1]; n.tr = true; } };
+async function translateHere() {
+  if (trBusy || (LS.get('trStop') || 0) > Date.now()) return; const todo = S.news.filter(n => !n.tr).slice(0, 12); if (!todo.length) return; trBusy = true;
+  try { for (const n of todo) { const t = await translate(short(n.title, 200), n.lang, S.email); TR[n.id] = [t, '']; applyTr(S); if (n.descr0) { TR[n.id][1] = n.descr = await translate(short(n.descr0, 230), n.lang, S.email); } } } catch (e) { if (e.quota) LS.set('trStop', Date.now() + 36e5); }
+  trBusy = false; const keep = Object.entries(TR).slice(-120); LS.set('tr', Object.fromEntries(keep)); if (['pocetna', 'vijesti'].includes(tab)) render();
+}
 async function load() {
-  try { const s = await api('state'); skew = s.now - Date.now(); if (Math.abs(skew) < 5000) skew = 0; S = s; offline = false; LS.set('state', { ...s, msgs: s.msgs.slice(-40) }); render(); }
+  try { const s = await api('state'); skew = s.now - Date.now(); if (Math.abs(skew) < 5000) skew = 0; S = s; applyTr(S); offline = false; LS.set('state', { ...s, msgs: s.msgs.slice(-40) }); render(); translateHere(); }
   catch (e) { if (e.status === 401) { dropKey(); S = null; return start(); } if (!S) fail(e); else if (!offline) { offline = true; toast('Nema veze. Prikazujem zadnje podatke.'); } }
 }
 function fail(e) { view.innerHTML = `<div class="ph"><div>${jersey(club(BARCA), { size: 120 }).replace('class="jersey"', 'class="jersey" style="margin:0 auto 18px"')}<h2>${e.code === 'NO_DB' ? 'Baza još nije povezana' : 'Server ne odgovara'}</h2><p class="mut" style="margin:8px 0 18px">${e.code === 'NO_DB' ? 'U Vercelu otvori projekat, zatim Storage, dodaj Supabase i poveži ga s ovim projektom. Onda pokreni Redeploy.' : esc(e.message)}</p><button class="btn" data-act="reload">Pokušaj ponovo</button></div></div>`; }
@@ -285,7 +304,8 @@ const act = {
   filter: t => { filter = t.dataset.k; const x = view.querySelector('.chips')?.scrollLeft; render(true); view.querySelector('.chips').scrollLeft = x; }, fb: t => { fb = +t.dataset.k; render(true); },
   news: t => newsSheet(S.news.find(n => n.id === t.dataset.id)), tochat: async t => { const n = S.news.find(x => x.id === t.dataset.id); close(); if (await send({ text: '', link: { url: n.url, title: n.title, source: n.source } })) toast('Poslano u chat.'); },
   form: t => { draft.formation = t.dataset.k; keep(); }, clear: () => { draft.slots = Array(11).fill(null); keep(); },
-  last: () => { const l = S.last, b = l && (l.home.id === BARCA ? l.lineups.home : l.lineups.away); if (!b) return toast('Zadnji sastav nije dostupan.'); if (FORM[b.formation]) draft.formation = b.formation;
+  sim: () => { PB.simStart(); draft = null; LS.del('draft'); load(); }, simstop: () => { PB.simStop(); draft = null; LS.del('draft'); load(); }, simplay: () => { PB.simPlay(); tab = 'chat'; render(true); },
+  last: () => { if (S.sim) return toast('U probi bi to bio tačan odgovor. Sastavi sam.'); const l = S.last, b = l && (l.home.id === BARCA ? l.lineups.home : l.lineups.away); if (!b) return toast('Zadnji sastav nije dostupan.'); if (FORM[b.formation]) draft.formation = b.formation;
     const ids = new Set(S.squad.map(p => p.id)); const left = spread(b.xi).filter(p => ids.has(p.id)); const F = FORM[draft.formation]; draft.slots = Array(11).fill(null);
     const pairs = F.flatMap(([, x, y], i) => left.map(p => [Math.hypot(p.x - x, (p.y - y) * 1.6), i, p.id])).sort((a, b) => a[0] - b[0]); const used = new Set(); for (const [, i, id] of pairs) if (!draft.slots[i] && !used.has(id)) { draft.slots[i] = id; used.add(id); } keep(); },
   slot: t => { const i = +t.dataset.i, r = FORM[draft.formation][i][0]; players(r, id => { const j = draft.slots.indexOf(id); if (j >= 0) draft.slots[j] = draft.slots[i]; draft.slots[i] = id; keep(); }, { pos: ROLE[r] || 'M', used: draft.slots, extra: draft.slots[i] ? '<button class="lnk" data-act="pick" data-id="" style="margin-top:6px">Isprazni mjesto</button>' : '' }); },
@@ -307,6 +327,7 @@ const act = {
   mykey: async () => { try { await navigator.clipboard.writeText(`${location.origin}/#kljuc=${key}`); toast('Link je kopiran.'); } catch { toast('Kopiranje nije uspjelo.'); } },
   update: async () => { const r = await checkVersion(); if (r === null) toast('Nema veze. Pokušaj ponovo.'); else if (!r) { render(); toast('Imaš najnoviju verziju.'); } },
   doupdate: t => { t.disabled = true; t.textContent = 'Ažuriram'; doUpdate(); }, auto: t => { const v = t.getAttribute('aria-checked') !== 'true'; LS.set('auto', v); t.setAttribute('aria-checked', v); if (v) checkVersion(); },
+  wipe: () => show('<h2 style="font-size:21px">Obrisati probne podatke?</h2><p style="margin-top:8px">Dres, poruke i prognoze iz probe će nestati. To se ne može vratiti.</p><button class="btn" style="margin-top:16px" data-act="dowipe">Obriši</button><button class="btn s" style="margin-top:10px" data-act="close">Odustani</button>'), dowipe: () => { PB.reset(); dropKey(); LS.del('draft'); LS.del('seen'); location.reload(); },
   editkit: () => { kit = { edit: true, name: S.me.name, number: String(S.me.number), kit: { ...S.me.kit } }; redrawKit(); }, pat: t => { readKit(); kit.kit.p = t.dataset.k; redrawKit(); }, col: t => { readKit(); kit.kit[t.dataset.c] = t.dataset.k; redrawKit(); },
   haskey: () => ask('Zalijepi svoj link', '', 'Iz Postavki na starom telefonu', 'Uđi', v => { const k = v.match(/kljuc=([\w-]+)/)?.[1]; if (!k) return toast('To nije ispravan link.'); setKey(k); start(); }),
 };
@@ -322,14 +343,14 @@ document.addEventListener('submit', async e => {
   if (f === 'ask') { const cb = pick, v = e.target.v.value.trim(); close(); cb?.(v); }
   if (f === 'kit') { readKit(); const b = e.submitter || {}; b.disabled = true; const p = { name: kit.name.trim(), number: +kit.number, kit: kit.kit };
     try { if (kit.edit) { await api('profile', p); close(); kit = null; toast('Novi dres je na tebi.'); await load(); }
-      else { const r = await api('join', { ...p, invite: kit.invite }); setKey(r.key); kit = null; history.replaceState(null, '', '/'); if (iOS && !standalone) { LS.set('novi', 1); return location.reload(); } tab = 'pocetna'; await load(); poll(); welcome(); } }
+      else { const r = await api('join', { ...p, invite: kit.invite }); setKey(r.key); kit = null; history.replaceState(null, '', '/'); if (iOS && !standalone && !isP()) { LS.set('novi', 1); return location.reload(); } tab = 'pocetna'; await load(); poll(); welcome(); } }
     catch (x) { toast(x.message); b.disabled = false; } }
 });
 function iosGuide(first) {
   const st = (n, t) => `<div class="set" style="justify-content:flex-start"><span class="d" style="font-size:34px;width:26px;color:var(--g)">${n}</span><span class="f1">${t}</span></div>`;
   show(`<h2 style="font-size:24px">${first ? `${esc(S.me.name)}, još jedan korak` : 'Dodaj na početni ekran'}</h2><p style="margin:6px 0 8px">Na iPhoneu notifikacije rade samo kad je aplikacija na početnom ekranu.</p>${st(1, 'Dodirni <b>Podijeli</b> (kvadrat sa strelicom prema gore).')}${st(2, 'Izaberi <b>Dodaj na početni ekran</b> (Add to Home Screen), pa <b>Dodaj</b>.')}${st(3, 'Otvori <b>Barcelonu</b> s početnog ekrana. Dres te čeka tamo.')}${st(4, 'U Postavkama dodirni <b>Uključi notifikacije</b>.')}<p class="mut sm" style="margin-top:12px">Ako nemaš tu opciju, otvori link u Safariju. Iz Vibera i WhatsAppa često ne radi.</p><button class="btn s" style="margin-top:14px" data-act="close">U redu</button>`);
 }
-async function welcome() { const ps = await pushState(); show(`<h2 style="font-size:24px">Dobro došao, ${esc(S.me.name)}</h2><p style="margin-top:8px">${S.invite ? 'Pošalji link prijatelju da i on izabere dres. Link važi samo za jednog igrača.' : 'Duel može početi. Pošalji prognozu prije sljedeće utakmice.'}</p>${S.invite ? '<button class="btn" style="margin-top:16px" data-act="invite">Pošalji poziv</button>' : ''}${ps === 'off' ? '<button class="btn b" style="margin-top:10px" data-act="push">Uključi notifikacije</button>' : ''}<button class="btn s" style="margin-top:10px" data-act="close">Nastavi</button>`); }
+async function welcome() { const ps = await pushState(); show(`<h2 style="font-size:24px">Dobro došao, ${esc(S.me.name)}</h2><p style="margin-top:8px">${S.invite ? 'Pošalji link prijatelju da i on izabere dres. Link važi samo za jednog igrača.' : S.proba ? 'Ovo je probni način. Klikaj slobodno, ništa ne možeš pokvariti. Nurija je zasad probni igrač.' : 'Duel može početi. Pošalji prognozu prije sljedeće utakmice.'}</p>${S.invite ? '<button class="btn" style="margin-top:16px" data-act="invite">Pošalji poziv</button>' : ''}${ps === 'off' && !S.proba ? '<button class="btn b" style="margin-top:10px" data-act="push">Uključi notifikacije</button>' : ''}<button class="btn s" style="margin-top:10px" data-act="close">Nastavi</button>`); }
 
 let NV = null; // nova verzija, kad postoji
 const autoUpd = () => LS.get('auto') !== false;
@@ -363,18 +384,21 @@ async function start() {
   const shared = q.get('du') || q.get('dx') || q.get('dt');
   if (k) { setKey(k); if (!TABS.some(x => '#' + x[0] === h)) history.replaceState(null, '', '/'); } else if (key) setKey(key);
   const t = TABS.find(x => '#' + x[0] === h)?.[0]; if (t) tab = t;
+  let pre = null; // dres iz probe ide u pravu aplikaciju kad se baza poveže
+  if (key === 'proba') { const r = await api('hello').catch(() => null); if (r && !r.proba) { pre = PB.profileOf(); PB.reset(); dropKey(); LS.del('draft'); LS.del('seen'); } else proba = true; }
   if (key) {
-    const c = LS.get('state'); if (c && !S) { S = c; render(true); } await load(); if (!S) return; render(true); poll(); if (LS.get('novi')) { LS.del('novi'); iosGuide(true); }
+    const c = !isP() && LS.get('state'); if (c && !S) { S = c; render(true); } await load(); if (!S) return; render(true); poll(); if (LS.get('novi')) { LS.del('novi'); iosGuide(true); }
     if (shared) { history.replaceState(null, '', '/'); const all = `${q.get('du') || ''} ${q.get('dx') || ''}`; const url = all.match(/https?:\/\/\S+/)?.[0]; const title = (q.get('dt') || (q.get('dx') || '').replace(/https?:\/\/\S+/, '')).trim().slice(0, 180); tab = 'chat'; render(true);
       const host = url ? new URL(url).hostname.replace(/^(www|m)\./, '') : ''; ask(url ? 'Pošalji link u chat' : 'Pošalji u chat', title, 'Dodaj komentar', 'Pošalji', v => send(url ? { text: '', link: { url, title: v || host, source: host } } : { text: v })); }
     return;
   }
   nav.hidden = true; comp.hidden = true;
-  try { const r = await api('hello'); if (r.players === 1 && !inv || r.players >= 2) { view.innerHTML = `<div class="ph"><div>${jersey(club(BARCA), { size: 130 }).replace('class="jersey"', 'class="jersey" style="margin:0 auto 18px"')}<h2>Ovo je privatna aplikacija</h2><p class="mut" style="margin:8px 0 18px">${r.players >= 2 ? 'Oba dresa su već zauzeta.' : 'Za ulazak ti treba pozivni link od prijatelja.'}</p><button class="btn s" data-act="haskey">Već imam dres na drugom telefonu</button></div></div>`; return; }
-    kit = { invite: inv, name: inv ? 'Nurija' : 'Husein', number: inv ? '8' : '10', kit: { a: '#0B3FA0', b: '#A5113D', p: inv ? 'half' : 'stripes' } }; redrawKit(); }
+  try { const r = await api('hello'); proba = !!r.proba; if (r.players === 1 && !inv || r.players >= 2) { view.innerHTML = `<div class="ph"><div>${jersey(club(BARCA), { size: 130 }).replace('class="jersey"', 'class="jersey" style="margin:0 auto 18px"')}<h2>Ovo je privatna aplikacija</h2><p class="mut" style="margin:8px 0 18px">${r.players >= 2 ? 'Oba dresa su već zauzeta.' : 'Za ulazak ti treba pozivni link od prijatelja.'}</p><button class="btn s" data-act="haskey">Već imam dres na drugom telefonu</button></div></div>`; return; }
+    kit = { invite: inv, name: inv ? 'Nurija' : 'Husein', number: inv ? '8' : '10', kit: { a: '#0B3FA0', b: '#A5113D', p: inv ? 'half' : 'stripes' }, ...(pre && { name: pre.name, number: String(pre.number), kit: { ...pre.kit } }) }; redrawKit(); if (pre) toast('Baza je povezana. Potvrdi dres za pravu igru.'); }
   catch (e) { fail(e); }
 }
 if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js').catch(() => {}); navigator.serviceWorker.addEventListener('message', e => { if (e.data.go) { const t = e.data.go.split('#')[1]; if (t && S) go(t); } poll(); }); }
+PB.bind(async () => { if (!S || !isP()) return; S = await PB.call('state'); applyTr(S); translateHere(); render(tab === 'chat' && sheet.hidden); });
 // iPhone tastatura prekrije dno ekrana, pa visinu pratimo sami.
 if (iOS && window.visualViewport) visualViewport.addEventListener('resize', () => { const up = innerHeight - visualViewport.height > 80; document.body.style.height = up ? visualViewport.height + 'px' : ''; nav.style.display = up ? 'none' : ''; scrollTo(0, 0); if (up && tab === 'chat') down(); });
 start().then(async () => { if (tab === 'postavke') readPush(); whatsNew(); await checkVersion(); });

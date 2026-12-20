@@ -1,8 +1,8 @@
 {
-  "version": "1.1.0",
-  "name": "Postavke",
+  "version": "1.2.0",
+  "name": "Probni način",
   "notes": [
-    "Novi tab Postavke.",
-    "Aplikacija se sama ažurira kad je otvoriš. U Postavkama je i dugme za ručno ažuriranje."
+    "Aplikacija radi i bez baze, pa je možeš isprobati odmah.",
+    "Probna utakmica u Duelu: pogodi, pa je pusti uživo za minutu."
   ]
 }
