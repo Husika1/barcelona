@@ -2,6 +2,9 @@ import { esc, ic, jersey, club, hm, day, dayS, same, month, plural, ago, FORM, R
 const $ = s => document.querySelector(s); const view = $('#view'), nav = $('#nav'), comp = $('#composer'), sheet = $('#sheet');
 const LS = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }, del(k) { try { localStorage.removeItem(k); } catch {} } };
 let key = LS.get('key'), S = null, tab = 'pocetna', sub = null, filter = 'sve', fb = 0, tbl = 'liga', open = null, openM = null, draft = null, reveal = false, skew = 0, offline = false;
+// Ključ se pamti i u kolačiću: noviji iPhone ga prenese u instaliranu aplikaciju.
+const setKey = k => { key = k; LS.set('key', k); document.cookie = `kljuc=${k};path=/;max-age=31536000;samesite=lax${location.protocol === 'https:' ? ';secure' : ''}`; };
+const dropKey = () => { key = null; LS.del('key'); LS.del('state'); document.cookie = 'kljuc=;path=/;max-age=0'; };
 const BARCA = '83', now = () => Date.now() + skew;
 const TABS = [['pocetna', 'Početna', 'home'], ['utakmica', 'Utakmica', 'match'], ['vijesti', 'Vijesti', 'news'], ['duel', 'Duel', 'duel'], ['chat', 'Chat', 'chat']];
 
@@ -38,6 +41,7 @@ function home() {
   const res = m => { const b = m.home.id === BARCA ? m.home : m.away, x = opp(m); return b.score > x.score ? 'P' : b.score < x.score ? 'I' : 'N'; };
   return `<header class="st hero"><div class="row sp top"><span>Barcelona</span>${gear}</div>${hero}</header>
   ${nm && !live ? `<div class="sec row sp"><div class="f1"><h2>${esc(nm.home.name)} – ${esc(nm.away.name)}</h2><div class="mut">${esc(nm.league)}, ${when(nm)}</div></div><div class="row" style="gap:2px">${jersey(club(nm.home.id), { size: 34 })}${jersey(club(nm.away.id), { size: 34 })}</div></div>` : ''}
+  ${iOS && !standalone ? '<div class="sec"><button class="btn b" data-act="ios">Dodaj na početni ekran</button></div>' : ''}
   ${!o ? `<div class="sec"><button class="btn" data-act="invite">Pošalji poziv prijatelju</button></div>` : nm && !mine && now() < S.duel.next.lockAll ? `<div class="sec"><button class="btn" data-go="duel">Pošalji prognozu</button></div>` : ''}
   ${o ? `<div class="sec"><button class="hr sc2" data-go="duel" style="width:100%"><span class="row g8">${jersey(S.me.kit, { size: 46, num: S.me.number })}<b class="cut">${esc(S.me.name)}</b></span><span class="d" style="font-size:40px"><span style="color:var(--g)">${S.duel.total[S.me.id]}</span>:${S.duel.total[o.id]}</span><span class="row g8" style="justify-content:flex-end"><b class="cut">${esc(o.name)}</b>${jersey(o.kit, { size: 46, num: o.number })}</span></button></div>` : ''}
   ${l ? `<div class="sec"><button class="hr row sp" data-act="match" data-id="${l.id}" style="width:100%"><span class="f1"><span class="mut sm">Zadnja utakmica</span><br><b style="font-size:17px">${esc(l.home.name)} ${sc(l)} ${esc(l.away.name)}</b></span><span class="row" style="gap:3px" aria-label="Forma">${done.map((m, i) => `<span class="w ${spoil(m) ? 'N' : res(m)}">${spoil(m) ? '?' : res(m)}</span>`).join('')}</span></button></div>` : ''}
@@ -100,7 +104,7 @@ function newsTab() {
 }
 function pages() {
   const [n, u] = PAGES[fb]; const w = Math.min(500, Math.max(180, Math.round(view.clientWidth - 40)));
-  return `<div class="yn" style="margin-bottom:12px">${PAGES.map((p, i) => `<button class="f1 ${i === fb ? 'on' : ''}" style="padding:0 8px" data-act="fb" data-k="${i}">${i ? 'Barça Nova' : 'Balkan fans'}</button>`).join('')}</div><iframe title="${esc(n)} na Facebooku" loading="lazy" src="https://www.facebook.com/plugins/page.php?href=${encodeURIComponent(u)}&tabs=timeline&width=${w}&height=620&small_header=true&hide_cover=true&adapt_container_width=true"></iframe><a class="btn s" style="margin-top:12px;color:inherit;text-decoration:none" href="${u}" target="_blank" rel="noopener">Otvori na Facebooku</a><p class="mut sm" style="margin-top:12px">Objavu šalješ u chat iz Facebooka ili Instagrama: Podijeli, pa izaberi Barcelona.</p>`;
+  return `<div class="yn" style="margin-bottom:12px">${PAGES.map((p, i) => `<button class="f1 ${i === fb ? 'on' : ''}" style="padding:0 8px" data-act="fb" data-k="${i}">${i ? 'Barça Nova' : 'Balkan fans'}</button>`).join('')}</div><iframe title="${esc(n)} na Facebooku" loading="lazy" src="https://www.facebook.com/plugins/page.php?href=${encodeURIComponent(u)}&tabs=timeline&width=${w}&height=620&small_header=true&hide_cover=true&adapt_container_width=true"></iframe><a class="btn s" style="margin-top:12px;color:inherit;text-decoration:none" href="${u}" target="_blank" rel="noopener">Otvori na Facebooku</a><p class="mut sm" style="margin-top:12px">${iOS ? 'Objavu šalješ u chat tako što na Facebooku ili Instagramu kopiraš link i zalijepiš ga u poruku.' : 'Objavu šalješ u chat iz Facebooka ili Instagrama: Podijeli, pa izaberi Barcelona.'}</p>`;
 }
 
 // ---------- Duel
@@ -150,7 +154,7 @@ function played(o) {
 // ---------- Chat
 function bubble(m) {
   const me = m.player === S.me.id, r = Object.values(m.reacts || {}); const b = m.body;
-  return `<div class="msg ${me ? 'me' : ''} ${r.length ? 'rx' : ''}"><button class="bub" data-act="react" data-id="${m.id}">${b.text ? esc(b.text) : ''}${b.link ? `<a class="lc" href="${esc(b.link.url)}" target="_blank" rel="noopener"><b>${esc(b.link.title || b.link.url)}</b><br><span class="mut sm">${esc(b.link.source || new URL(b.link.url).hostname.replace('www.', ''))}</span></a>` : ''}${r.length ? `<span class="re">${r.map(esc).join('')}</span>` : ''}</button></div>`;
+  return `<div class="msg ${me ? 'me' : ''} ${r.length ? 'rx' : ''}"><button class="bub" data-act="react" data-id="${m.id}">${b.text ? linkify(esc(b.text)) : ''}${b.link ? `<a class="lc" href="${esc(b.link.url)}" target="_blank" rel="noopener"><b>${esc(b.link.title || b.link.url)}</b><br><span class="mut sm">${esc(b.link.source || new URL(b.link.url).hostname.replace('www.', ''))}</span></a>` : ''}${r.length ? `<span class="re">${r.map(esc).join('')}</span>` : ''}</button></div>`;
 }
 const linkify = h => h.replace(/(^|\s)(https?:\/\/[^\s<]+)/g, '$1<a href="$2" target="_blank" rel="noopener" style="color:inherit">$2</a>');
 function card(m) {
@@ -250,7 +254,7 @@ function render(force) {
 function go(t, o = {}) { tab = t; if (o.sub) sub = o.sub; else if (t !== 'utakmica') { sub = null; shown = null; } history.replaceState(null, '', '#' + t); render(true); }
 async function load() {
   try { const s = await api('state'); skew = s.now - Date.now(); if (Math.abs(skew) < 5000) skew = 0; S = s; offline = false; LS.set('state', { ...s, msgs: s.msgs.slice(-40) }); render(); }
-  catch (e) { if (e.status === 401) { LS.del('key'); LS.del('state'); key = null; S = null; return start(); } if (!S) fail(e); else if (!offline) { offline = true; toast('Nema veze. Prikazujem zadnje podatke.'); } }
+  catch (e) { if (e.status === 401) { dropKey(); S = null; return start(); } if (!S) fail(e); else if (!offline) { offline = true; toast('Nema veze. Prikazujem zadnje podatke.'); } }
 }
 function fail(e) { view.innerHTML = `<div class="ph"><div>${jersey(club(BARCA), { size: 120 }).replace('class="jersey"', 'class="jersey" style="margin:0 auto 18px"')}<h2>${e.code === 'NO_DB' ? 'Baza još nije povezana' : 'Server ne odgovara'}</h2><p class="mut" style="margin:8px 0 18px">${e.code === 'NO_DB' ? 'U Vercelu otvori projekat, zatim Storage, dodaj Supabase i poveži ga s ovim projektom. Onda pokreni Redeploy.' : esc(e.message)}</p><button class="btn" data-act="reload">Pokušaj ponovo</button></div></div>`; }
 let pt, polling = false;
@@ -269,7 +273,7 @@ setInterval(() => { if (S && tab === 'pocetna' && document.visibilityState === '
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (S && tab === 'chat') markSeen(); poll(); checkVersion(); } });
 
 const act = {
-  settings, close, invite, reload: () => start(), reveal: () => { reveal = true; render(); },
+  settings, close, invite, ios: () => iosGuide(), reload: () => start(), reveal: () => { reveal = true; render(); },
   match: async t => { try { shown = S.last?.id === t.dataset.id ? S.last : await api('match?id=' + t.dataset.id); sub = 'tok'; tab = 'utakmica'; render(true); } catch (e) { toast(e.message); } },
   back: () => { shown = null; sub = 'raspored'; render(true); }, sub: t => { sub = t.dataset.k; render(); }, tbl: t => { tbl = t.dataset.k; render(); },
   filter: t => { filter = t.dataset.k; const x = view.querySelector('.chips')?.scrollLeft; render(true); view.querySelector('.chips').scrollLeft = x; }, fb: t => { fb = +t.dataset.k; render(true); },
@@ -297,7 +301,7 @@ const act = {
   mykey: async () => { try { await navigator.clipboard.writeText(`${location.origin}/#kljuc=${key}`); toast('Link je kopiran.'); } catch { toast('Kopiranje nije uspjelo.'); } },
   update: async () => { if (!(await checkVersion(true))) toast('Imaš najnoviju verziju.'); }, doupdate: async () => { const r = await navigator.serviceWorker?.getRegistration(); await r?.update().catch(() => {}); for (const k of await caches.keys()) await caches.delete(k); location.reload(); },
   editkit: () => { kit = { edit: true, name: S.me.name, number: String(S.me.number), kit: { ...S.me.kit } }; redrawKit(); }, pat: t => { readKit(); kit.kit.p = t.dataset.k; redrawKit(); }, col: t => { readKit(); kit.kit[t.dataset.c] = t.dataset.k; redrawKit(); },
-  haskey: () => ask('Zalijepi svoj link', '', 'Iz Postavki na starom telefonu', 'Uđi', v => { const k = v.match(/kljuc=([\w-]+)/)?.[1]; if (!k) return toast('To nije ispravan link.'); key = k; LS.set('key', k); start(); }),
+  haskey: () => ask('Zalijepi svoj link', '', 'Iz Postavki na starom telefonu', 'Uđi', v => { const k = v.match(/kljuc=([\w-]+)/)?.[1]; if (!k) return toast('To nije ispravan link.'); setKey(k); start(); }),
 };
 document.addEventListener('click', e => {
   if (e.target === sheet) return close(); if (e.target.closest('a')) return;
@@ -311,9 +315,13 @@ document.addEventListener('submit', async e => {
   if (f === 'ask') { const cb = pick, v = e.target.v.value.trim(); close(); cb?.(v); }
   if (f === 'kit') { readKit(); const b = e.submitter || {}; b.disabled = true; const p = { name: kit.name.trim(), number: +kit.number, kit: kit.kit };
     try { if (kit.edit) { await api('profile', p); close(); kit = null; toast('Novi dres je na tebi.'); await load(); }
-      else { const r = await api('join', { ...p, invite: kit.invite }); key = r.key; LS.set('key', key); kit = null; history.replaceState(null, '', '/'); tab = 'pocetna'; await load(); poll(); welcome(); } }
+      else { const r = await api('join', { ...p, invite: kit.invite }); setKey(r.key); kit = null; history.replaceState(null, '', '/'); if (iOS && !standalone) { LS.set('novi', 1); return location.reload(); } tab = 'pocetna'; await load(); poll(); welcome(); } }
     catch (x) { toast(x.message); b.disabled = false; } }
 });
+function iosGuide(first) {
+  const st = (n, t) => `<div class="set" style="justify-content:flex-start"><span class="d" style="font-size:34px;width:26px;color:var(--g)">${n}</span><span class="f1">${t}</span></div>`;
+  show(`<h2 style="font-size:24px">${first ? `${esc(S.me.name)}, još jedan korak` : 'Dodaj na početni ekran'}</h2><p style="margin:6px 0 8px">Na iPhoneu notifikacije rade samo kad je aplikacija na početnom ekranu.</p>${st(1, 'Dodirni <b>Podijeli</b> (kvadrat sa strelicom prema gore).')}${st(2, 'Izaberi <b>Dodaj na početni ekran</b> (Add to Home Screen), pa <b>Dodaj</b>.')}${st(3, 'Otvori <b>Barcelonu</b> s početnog ekrana. Dres te čeka tamo.')}${st(4, 'U Postavkama dodirni <b>Uključi notifikacije</b>.')}<p class="mut sm" style="margin-top:12px">Ako nemaš tu opciju, otvori link u Safariju. Iz Vibera i WhatsAppa često ne radi.</p><button class="btn s" style="margin-top:14px" data-act="close">U redu</button>`);
+}
 async function welcome() { const ps = await pushState(); show(`<h2 style="font-size:24px">Dobro došao, ${esc(S.me.name)}</h2><p style="margin-top:8px">${S.invite ? 'Pošalji link prijatelju da i on izabere dres. Link važi samo za jednog igrača.' : 'Duel može početi. Pošalji prognozu prije sljedeće utakmice.'}</p>${S.invite ? '<button class="btn" style="margin-top:16px" data-act="invite">Pošalji poziv</button>' : ''}${ps === 'off' ? '<button class="btn b" style="margin-top:10px" data-act="push">Uključi notifikacije</button>' : ''}<button class="btn s" style="margin-top:10px" data-act="close">Nastavi</button>`); }
 
 async function checkVersion(loud) {
@@ -321,12 +329,12 @@ async function checkVersion(loud) {
     if (loud || LS.get('skip') !== v.version) { LS.set('skip', v.version); show(`<h2 style="font-size:21px">Nova verzija ${esc(v.version)}</h2>${(v.notes || []).map(n => `<p style="margin-top:8px">${esc(n)}</p>`).join('')}<button class="btn" style="margin-top:16px" data-act="doupdate">Ažuriraj</button>`); } return true; } catch { return false; }
 }
 async function start() {
-  const h = location.hash, inv = h.match(/poziv=([\w-]+)/)?.[1], k = h.match(/kljuc=([\w-]+)/)?.[1], q = new URLSearchParams(location.search);
+  const h = location.hash, inv = h.match(/poziv=([\w-]+)/)?.[1], q = new URLSearchParams(location.search), k = h.match(/kljuc=([\w-]+)/)?.[1] || q.get('ulaz') || (!key && document.cookie.match(/(?:^|; )kljuc=([\w-]+)/)?.[1]);
   const shared = q.get('du') || q.get('dx') || q.get('dt');
-  if (k) { key = k; LS.set('key', k); history.replaceState(null, '', '/'); }
+  if (k) { setKey(k); if (!TABS.some(x => '#' + x[0] === h)) history.replaceState(null, '', '/'); } else if (key) setKey(key);
   const t = TABS.find(x => '#' + x[0] === h)?.[0]; if (t) tab = t;
   if (key) {
-    const c = LS.get('state'); if (c && !S) { S = c; render(true); } await load(); if (!S) return; render(true); poll();
+    const c = LS.get('state'); if (c && !S) { S = c; render(true); } await load(); if (!S) return; render(true); poll(); if (LS.get('novi')) { LS.del('novi'); iosGuide(true); }
     if (shared) { history.replaceState(null, '', '/'); const all = `${q.get('du') || ''} ${q.get('dx') || ''}`; const url = all.match(/https?:\/\/\S+/)?.[0]; const title = (q.get('dt') || (q.get('dx') || '').replace(/https?:\/\/\S+/, '')).trim().slice(0, 180); tab = 'chat'; render(true);
       const host = url ? new URL(url).hostname.replace(/^(www|m)\./, '') : ''; ask(url ? 'Pošalji link u chat' : 'Pošalji u chat', title, 'Dodaj komentar', 'Pošalji', v => send(url ? { text: '', link: { url, title: v || host, source: host } } : { text: v })); }
     return;
@@ -337,4 +345,6 @@ async function start() {
   catch (e) { fail(e); }
 }
 if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js').catch(() => {}); navigator.serviceWorker.addEventListener('message', e => { if (e.data.go) { const t = e.data.go.split('#')[1]; if (t && S) go(t); } poll(); }); }
+// iPhone tastatura prekrije dno ekrana, pa visinu pratimo sami.
+if (iOS && window.visualViewport) visualViewport.addEventListener('resize', () => { const up = innerHeight - visualViewport.height > 80; document.body.style.height = up ? visualViewport.height + 'px' : ''; nav.style.display = up ? 'none' : ''; scrollTo(0, 0); if (up && tab === 'chat') down(); });
 start().then(() => checkVersion());

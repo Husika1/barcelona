@@ -10,6 +10,13 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Barcelona">
 <link rel="manifest" href="/manifest.webmanifest">
+<script>
+// iPhone: instalirana aplikacija ne vidi podatke preglednika, pa ključ igrača ide kroz početnu adresu.
+(function () {
+  if (!/iPhone|iPad/.test(navigator.userAgent) || navigator.standalone) return;
+  try { var k = JSON.parse(localStorage.getItem('key')); if (k) document.querySelector('link[rel=manifest]').href = '/api/manifest?k=' + encodeURIComponent(k); } catch (e) {}
+})();
+</script>
 <link rel="icon" href="/icons/icon-192.png">
 <link rel="apple-touch-icon" href="/icons/icon-192.png">
 <link rel="preload" href="/fonts/barlow-condensed-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
