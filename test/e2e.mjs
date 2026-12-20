@@ -35,6 +35,8 @@ console.log(JSON.stringify(s.duel.history[0].preds, null, 0)); console.log('ukup
 assert.equal(s.msgs.filter(m => m.kind === 'goal').length, 3); assert.equal(s.msgs.filter(m => m.kind === 'red').length, 1); assert.equal(s.msgs.filter(m => m.kind === 'ft').length, 1);
 // Husein: 5 + 3 + 9 od 11 + 3 brza = 20, džoker x2 = 40.  Nurija: ishod 2 + sastav + 1 brzo
 assert.equal(s.duel.total[1], 40);
+const lu = s.msgs.find(m => m.kind === 'lineup'); console.log('postava:', JSON.stringify(lu.body.cmp)); assert.equal(lu.body.cmp.length, 2); assert.equal(lu.body.cmp[0].n, 9);
+const ft = s.msgs.find(m => m.kind === 'ft'); console.log('kraj:', ft.body.tips, '|', ft.body.duel, '|', ft.body.lead); assert.match(ft.body.lead, /Husein je bio bliži/);
 const msg = await call('POST', 'msg', A.key, { text: 'Visca!' }); await call('POST', 'react', B.key, { id: msg.id, e: '🔥' });
 let p = await call('GET', 'poll', A.key, null, { after: String(msg.id) }); assert.equal(p.reacts[msg.id][2], '🔥'); await call('POST', 'react', B.key, { id: msg.id, e: '🔥' });
 p = await call('GET', 'poll', A.key, null, { after: String(msg.id) }); assert.deepEqual(p.reacts[msg.id], {});
@@ -44,4 +46,7 @@ s = await call('GET', 'state', A.key); assert.equal(s.duel.motm[1], '231050'); c
 console.log('tabela', s.tables.liga.slice(0, 3).map(r => [r.rank, r.name, r.pts]), 'UCL', s.tables.ucl.findIndex(r => r.id === '83') + 1, 'veličina', JSON.stringify(s).length);
 for (let i = 0; i < 4; i++) { await T(); }
 s = await call('GET', 'state', A.key); for (const n of s.news) console.log(n.score, n.topic, n.official ? 'Z' : ' ', n.tr ? '' : 'NEPREVEDENO', n.title.slice(0, 100), '|', n.source, n.also.join('+'));
+const an = s.news.find(n => !/youtube|\/video\//.test(n.url));
+if (an) { const t0 = Date.now(); try { const ar = await call('GET', 'article', A.key, null, { id: an.id }); console.log('članak', an.source, ar.paras.length, 'pasusa, prevedeno', ar.paras.filter(p => p.t).length, 'za', Date.now() - t0, 'ms |', (ar.paras.find(p => p.t)?.t || '').slice(0, 120));
+  const t1 = Date.now(); const again = await call('GET', 'article', B.key, null, { id: an.id }); console.log('drugi put iz memorije:', Date.now() - t1, 'ms', again.done); } catch (e) { console.log('članak', an.source, 'odbijen:', e.message); } }
 console.log(await call('GET', 'health', A.key)); process.exit(0);

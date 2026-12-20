@@ -269,8 +269,8 @@ function card(m) {
   if (hid) return `<button class="info" data-act="reveal" style="display:block;width:calc(100% - 20px);color:var(--b)">Događaj s utakmice je skriven. Otkrij</button>`;
   if (m.kind === 'goal') return `<div class="goal ${b.ours ? 'st' : 'opp'}" style="color:#fff"><span class="plate">${ic('ball', 20)}${esc(b.who)}, ${esc(b.min)}</span><span class="d">${esc(b.score)}</span></div>`;
   if (m.kind === 'red') return `<div class="info row g8" style="justify-content:center"><i class="card"></i>Crveni karton, ${esc(b.who)}, ${esc(b.min)}</div>`;
-  if (m.kind === 'lineup') return `<div class="box" style="margin:14px 0 8px"><b>${esc(b.text)}</b><br>${esc((b.names || []).join(', '))}</div>`;
-  if (m.kind === 'ft') return `<div class="box" style="margin:14px 0 8px;text-align:center"><b style="font-size:17px">Kraj: ${esc(b.vs)} ${esc(b.score)}</b>${b.duel ? `<br>Duel: ${esc(b.duel)}` : ''}</div>`;
+  if (m.kind === 'lineup') return `<div class="box" style="margin:14px 0 8px"><b>${esc(b.text)}</b><br>${esc((b.names || []).join(', '))}${(b.cmp || []).map(c => `<div class="cmp"><b>${esc(c.name)} je pogodio ${c.n} od 11</b>${c.miss.length ? `<br><span class="mut sm">Promašio: ${esc(c.miss.join(', '))}</span>` : '<br><span class="sm" style="color:var(--ok)">Svih jedanaest!</span>'}</div>`).join('')}</div>`;
+  if (m.kind === 'ft') return `<button class="box" data-go="duel" style="display:block;width:100%;margin:14px 0 8px;text-align:center"><b style="font-size:17px">Kraj: ${esc(b.vs)} ${esc(b.score)}</b>${b.tips ? `<br><span class="mut sm">Prognoze: ${esc(b.tips)}</span>` : ''}${b.duel ? `<br>Duel: ${esc(b.duel)}` : ''}${b.lead ? `<br><b>${esc(b.lead)}</b>` : ''}</button>`;
   return `<div class="info">${esc(b.text)}</div>`;
 }
 function chatHead() {
@@ -334,8 +334,30 @@ function settingsTab() {
   <button class="set" data-act="mykey"><span class="f1"><b>Moj link za drugi telefon</b><br><span class="mut sm">Ne šalji ga nikome, s njim se ulazi kao ti</span></span><span class="lnk">Kopiraj</span></button>`}</div><div class="end"></div>`;
 }
 function newsSheet(n) {
-  show(`<div class="row sp"><span class="mut">${TOP[n.topic] || ''}</span><button class="icon" data-act="close" aria-label="Zatvori">${ic('x')}</button></div><h2 style="font-size:24px;margin-top:4px">${esc(n.title)}</h2>${srcLine(n)}${n.descr ? `<p style="margin-top:12px;font-size:17px">${esc(n.descr)}</p>` : ''}${n.also.length ? `<p class="mut sm" style="margin-top:10px">Objavili su i: ${n.also.map(esc).join(', ')}</p>` : ''}<a class="btn b" style="margin-top:18px;text-decoration:none" href="${esc(n.url)}" target="_blank" rel="noopener">Pročitaj na izvoru</a><button class="btn s" style="margin-top:10px" data-act="tochat" data-id="${n.id}">Pošalji u chat</button>`);
+  show(`<div class="row sp"><span class="mut">${TOP[n.topic] || ''}</span><button class="icon" data-act="close" aria-label="Zatvori">${ic('x')}</button></div><h2 style="font-size:24px;margin-top:4px">${esc(n.title)}</h2>${srcLine(n)}${n.descr ? `<p style="margin-top:12px;font-size:17px">${esc(n.descr)}</p>` : ''}${n.also.length ? `<p class="mut sm" style="margin-top:10px">Objavili su i: ${n.also.map(esc).join(', ')}</p>` : ''}${isP() || /youtube\.com|youtu\.be|\/video\//.test(n.url) ? '' : `<button class="btn" style="margin-top:18px" data-act="paper" data-id="${esc(n.id)}">Prevedi cijeli članak</button>`}<a class="btn b" style="margin-top:10px;text-decoration:none" href="${esc(n.url)}" target="_blank" rel="noopener">Pročitaj na izvoru</a><button class="btn s" style="margin-top:10px" data-act="tochat" data-id="${n.id}">Pošalji u chat</button>`);
 }
+// ---------- Cijeli članak, preveden, na bijelom papiru
+const LANG = { en: 'engleskog', es: 'španskog', ca: 'katalonskog', fr: 'francuskog', it: 'italijanskog', de: 'njemačkog' };
+let pp = null;
+function paperHtml() {
+  const { n, a, err, orig } = pp, src = `${esc(n.source)}, ${day(n.at)} u ${hm(n.at)}`;
+  const body = err ? `<p class="pp-err">${esc(err)}</p>` : !a ? `<p class="mut" style="margin-top:22px">Prevodim članak…</p>${'<span class="pp-sk"></span>'.repeat(7)}`
+    : a.paras.map(p => { const t = orig ? p.o : p.t || p.l; const tag = p.h ? 'h2' : 'p'; return t ? `<${tag}>${esc(t)}</${tag}>` : `<${tag} class="pp-wait">${esc(p.o)}</${tag}>`; }).join('') + (a.cut ? '<p class="mut sm">Članak je duži. Ostatak pročitaj na izvoru.</p>' : '');
+  const lang = LANG[n.lang] || 'stranog jezika';
+  return `<div class="pp-bar"><button class="icon" data-act="ppclose" aria-label="Zatvori">${ic('back')}</button><span class="f1"></span>${a && !err ? `<button class="lnk" data-act="pporig">${orig ? 'Prikaži prevod' : 'Prikaži original'}</button>` : ''}</div>
+  <article class="pp"><span class="pp-tag">${orig ? `Original, s ${lang}` : `Prevedeno s ${lang} na bosanski`}</span><h1>${esc(n.title)}</h1><p class="pp-src">${src}</p>${body}
+  <p class="pp-note">${orig ? '' : 'Mašinski prevod. Imena i brojevi su ostavljeni kao u originalu. '}<a href="${esc(n.url)}" target="_blank" rel="noopener">Otvori original na izvoru</a></p></article>`;
+}
+function paperShow() { let el = $('#paper'); if (!pp) { el?.remove(); return; } if (!el) { el = document.createElement('div'); el.id = 'paper'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Preveden članak'); document.body.append(el); } const y = el.scrollTop; el.innerHTML = paperHtml(); el.scrollTop = y; }
+async function paperOpen(id) {
+  const n = S.news.find(x => x.id === id); if (!n) return; close(); pp = { n, a: null }; history.pushState({ pp: 1 }, '', location.hash); paperShow();
+  try { const a = await api(`article?id=${encodeURIComponent(id)}`); if (pp?.n !== n) return; pp.a = a; paperShow();
+    for (const p of a.paras) { if (p.t || pp?.n !== n) continue; try { p.l = (await Promise.all(chunksBs(p.o).map(c => translate(c, a.lang, S.email)))).join(' '); paperShow(); } catch (e) { if (e.quota) { toast('Dnevni limit prevoda je potrošen. Ostatak je u originalu.'); break; } } } }
+  catch (e) { if (pp?.n === n) { pp.err = e.message; paperShow(); } }
+}
+const chunksBs = p => p.length <= 450 ? [p] : (p.match(/[^.!?]+[.!?]+["”»)]*\s*|[^.!?]+$/g) || [p]).reduce((o, x) => { if (o.length && (o.at(-1) + x).length <= 450) o[o.length - 1] += x; else o.push(x); return o; }, []).map(s => s.trim()).filter(Boolean);
+function paperClose() { if (!pp) return; pp = null; paperShow(); }
+addEventListener('popstate', () => { if (pp) paperClose(); });
 const ask = (t, v, ph, btn, cb, type = 'text') => { pick = cb; show(`<form data-form="ask"><h2 style="font-size:21px">${t}</h2><input class="inp" name="v" type="${type}" value="${esc(v || '')}" placeholder="${esc(ph)}" maxlength="120" style="margin-top:14px" autocomplete="off"><button class="btn" style="margin-top:12px">${btn}</button></form>`); sheet.querySelector('input').focus(); };
 async function invite() {
   const u = `${location.origin}/#poziv=${S.invite}`; const d = { title: 'Barcelona', text: `${S.me.name} te zove u aplikaciju Barcelona. Izaberi svoj dres:`, url: u };
@@ -402,6 +424,7 @@ const act = {
   match: async t => { try { shown = S.last?.id === t.dataset.id ? S.last : await api('match?id=' + t.dataset.id); sub = 'tok'; tab = 'utakmica'; render(true); } catch (e) { toast(e.message); } },
   back: () => { shown = null; sub = 'raspored'; render(true); }, sub: t => { sub = t.dataset.k; render(); }, tbl: t => { tbl = t.dataset.k; render(); }, cup: t => { cup = t.dataset.k; render(); },
   filter: t => { filter = t.dataset.k; const x = view.querySelector('.chips')?.scrollLeft; render(true); view.querySelector('.chips').scrollLeft = x; }, fb: t => { fb = +t.dataset.k; render(true); },
+  paper: t => paperOpen(t.dataset.id), ppclose: () => history.back(), pporig: () => { pp.orig = !pp.orig; paperShow(); },
   news: t => newsSheet(S.news.find(n => n.id === t.dataset.id)), tochat: async t => { const n = S.news.find(x => x.id === t.dataset.id); close(); if (await send({ text: '', link: { url: n.url, title: n.title, source: n.source } })) toast('Poslano u chat.'); },
   form: t => { draft.formation = t.dataset.k; keep(); }, clear: () => { draft.slots = Array(11).fill(null); keep(); },
   sim: () => { PB.simStart(); draft = null; LS.del('draft'); load(); }, simstop: () => { PB.simStop(); draft = null; LS.del('draft'); load(); }, simplay: () => { PB.simPlay(); tab = 'chat'; render(true); },

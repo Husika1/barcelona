@@ -1,8 +1,9 @@
 {
-  "version": "1.4.0",
-  "name": "Glasovne poruke",
+  "version": "1.5.0",
+  "name": "Prevod članaka i postave",
   "notes": [
-    "Chat: glasovne poruke. Dodirni mikrofon, pričaj, pa pošalji (do 3 minute).",
-    "Obavještenje o poruci ima Odgovori i 🔥. Na Androidu odgovaraš odmah iz obavještenja."
+    "Vijesti: Prevedi cijeli članak otvara čitav tekst preveden na bosanski.",
+    "Kad izađe zvanična postava, vidiš koliko je ko pogodio. Na kraju utakmice piše ko je bio bliži.",
+    "Kad izađe zvanična postava, svoju više ne možeš mijenjati."
   ]
 }
