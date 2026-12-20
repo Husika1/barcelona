@@ -1,0 +1,18 @@
+import { waitUntil } from '@vercel/functions';
+import { handle } from '../lib/app.js';
+export const config = { maxDuration: 30 };
+export default async function (req, res) {
+  const u = new URL(req.url, 'http://x');
+  const path = u.pathname.replace(/^\/api\/?/, '').replace(/^index\/?/, '') || String(req.query?.path || '');
+  res.setHeader('cache-control', 'no-store');
+  try {
+    let body = req.body; if (typeof body === 'string' && body) body = JSON.parse(body);
+    const out = await handle({ method: req.method, path, query: Object.fromEntries(u.searchParams), body, headers: req.headers,
+      host: process.env.VERCEL_PROJECT_PRODUCTION_URL || req.headers.host, later: p => waitUntil(p) });
+    res.status(200).json(out);
+  } catch (e) {
+    const s = e.status || (e.code === 'NO_DB' ? 503 : 500);
+    if (s === 500) console.error(e);
+    res.status(s).json({ error: s === 500 ? 'Greška na serveru' : e.message, code: e.code === 'NO_DB' ? 'NO_DB' : undefined });
+  }
+}
