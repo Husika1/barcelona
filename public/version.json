@@ -1,9 +1,9 @@
 {
-  "version": "1.5.0",
-  "name": "Prevod članaka i postave",
+  "version": "1.6.0",
+  "name": "Transferi",
   "notes": [
-    "Vijesti: Prevedi cijeli članak otvara čitav tekst preveden na bosanski.",
-    "Kad izađe zvanična postava, vidiš koliko je ko pogodio. Na kraju utakmice piše ko je bio bliži.",
-    "Kad izađe zvanična postava, svoju više ne možeš mijenjati."
+    "Novi izvori za transfere: Fabrizio Romano (YouTube i Daily Briefing) i Gerard Romero (Jijantes).",
+    "Tab Transferi sad ima i potvrđene transfere i glasine, sa oznakom Glasina.",
+    "Romanov Here we go o Barceloni stiže kao obavještenje."
   ]
 }
