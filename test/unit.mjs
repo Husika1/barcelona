@@ -19,7 +19,15 @@ import { parseRss, parseFcb as pf, parseYt, setSquad, SOURCES } from '../lib/new
   assert.equal(rate({ title: 'POST BARÇA 3-0 REAL SOCIEDAD', url: 'x' }, S('romero')), null, 'Romerove emisije o utakmicama ne idu u transfere');
   assert.equal(rate({ title: 'ACUERDO CERRADO: EL BARÇA FICHA A UN CENTRAL', url: 'x' }, S('romero')).topic, 'transferi');
   assert.equal(rate({ title: 'Chelsea eye Barcelona midfielder', by: 'Mark Brus', url: 'x' }, S('romano')), null, 'Daily Briefing: samo Romanovi tekstovi');
-  assert.equal(rate({ title: 'Big update', descr: 'Barcelona want Olise', by: 'the Daily Briefing', url: 'x' }, S('romano')).topic, 'glasine'); setSquad(null); }
+  assert.equal(rate({ title: 'Big update', descr: 'Barcelona want Olise', by: 'the Daily Briefing', url: 'x' }, S('romano')).topic, 'glasine'); 
+  assert.equal(rate({ title: 'Real Madrid drawn against Europa in Copa del Rey', descr: 'Barcelona face Sporting', url: 'x' }, S('espn')), null, 'vijest o drugom klubu ne ulazi');
+  assert.equal(rate({ title: 'Otro reto histórico para Raphinha', url: 'x' }, S('md')), null, 'bez Barcelone u naslovu ne ulazi');
+  setSquad([{ name: 'Raphinha' }, { name: 'Joan García' }]);
+  assert.equal(rate({ title: 'Otro reto histórico para Raphinha', url: 'x' }, S('md')).topic, 'klub', 'igrač Barcelone je dovoljan');
+  assert.equal(rate({ title: 'García marca para el Rayo', url: 'x' }, S('md')), null, 'često prezime nije dovoljno');
+  assert.equal(rate({ title: 'La pitjor ratxa de la història desespera el Palau Blaugrana', url: 'x' }, S('ara')), null, 'košarka ne ulazi');
+  assert.equal(rate({ title: 'El Barça tanca el fitxatge del central', url: 'x' }, S('rac1')).topic, 'transferi');
+  setSquad(null); }
 assert.deepEqual(parseRss('<item><title>A &amp; B</title><link>https://a.b/c</link><pubDate>Sun, 20 Dec 2026 09:00:00 GMT</pubDate><enclosure url="https://i/x?a=1&amp;b=2"/></item>', {}).map(x => [x.title, x.img]), [['A & B', 'https://i/x?a=1&b=2']]);
 assert.equal(pf('<a href="/en/football/first-team/news/1/x" ><div data-img-src="https://i/y"></div><div class="thumbnail__title">Pedri back</div><time>2 hrs ago</time></a>').length, 1);
 assert.equal(parseYt('<entry><title>FC BARCELONA 3 vs 0 X</title><link rel="alternate" href="https://y/watch?v=1"/><published>2026-12-19T22:31:49+00:00</published></entry>').length, 1);

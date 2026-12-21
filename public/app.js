@@ -142,13 +142,13 @@ function table() {
 
 // ---------- Vijesti
 const TOP = { transferi: 'Transferi', stadion: 'Stadion', povrede: 'Povrede', klub: 'Klub', utakmice: 'Utakmice', glasine: 'Glasina' };
-const srcLine = n => `<span class="src ${n.official ? '' : 'o'}">${n.official ? ic('ok', 17) + 'Zvanično, ' : n.topic === 'glasine' ? 'Glasina, ' : ''}${esc(n.source)}${n.also.length ? ` i još ${n.also.length}` : ''}, ${ago(n.at, now())}${n.tr ? '' : ', prevod stiže'}</span>`;
+const srcLine = n => `<span class="src ${n.official ? '' : 'o'}">${n.official ? ic('ok', 17) + 'Zvanično, ' : n.topic === 'glasine' ? 'Glasina, ' : ''}${esc(n.source)}${n.by ? `, ${esc(n.by)}` : ''}${n.also.length ? ` i još ${n.also.length}` : ''}, ${ago(n.at, now())}${n.tr ? '' : ', prevod stiže'}</span>`;
 const newsRow = n => `<button class="news" data-act="news" data-id="${n.id}"><h2>${esc(n.title)}</h2>${srcLine(n)}</button>`;
 const PAGES = [['FC Barcelona Balkan fans', 'https://www.facebook.com/barcabalkan/'], ['Barça Nova', 'https://www.facebook.com/fcbnova2/']];
 function newsTab() {
   if (filter === 'glasine') filter = 'transferi';
   const F = [['sve', 'Sve'], ['transferi', 'Transferi'], ['zvanicno', 'Zvanično'], ['stadion', 'Stadion'], ['povrede', 'Povrede'], ['stranice', 'Stranice']];
-  const L = S.news.filter(n => filter === 'sve' ? n.topic !== 'glasine' || n.score >= 5 : filter === 'zvanicno' ? n.official : filter === 'transferi' ? n.topic === 'transferi' || n.topic === 'glasine' : n.topic === filter);
+  const L = S.news.filter(n => filter === 'sve' ? (n.topic !== 'glasine' || n.score >= 5) && now() - new Date(n.at) < 7 * 864e5 : filter === 'zvanicno' ? n.official : filter === 'transferi' ? n.topic === 'transferi' || n.topic === 'glasine' : n.topic === filter);
   const lead = filter === 'sve' ? L.filter(n => now() - new Date(n.at) < 36 * 36e5).sort((a, b) => b.score - a.score)[0] : null;
   let last = '';
   const body = filter === 'stranice' ? pages() : `${lead ? `<button class="st lead" data-act="news" data-id="${lead.id}" style="width:100%"><span class="plate"><h2 style="font-size:20px">${esc(lead.title)}</h2>${srcLine(lead)}</span></button>` : ''}${L.filter(n => n !== lead).map(n => { const d = same(n.at, now()) ? 'Danas' : same(n.at, now() - 864e5) ? 'Jučer' : day(n.at); const h = d !== last ? `<h3 class="mut" style="margin-top:18px;font-weight:500">${d[0].toUpperCase() + d.slice(1)}</h3>` : ''; last = d; return h + newsRow(n); }).join('') || (lead ? '' : `<p class="mut" style="padding:24px 0">${S.newsLoading ? 'Učitavam i prevodim vijesti…' : 'Ovdje trenutno nema ničega bitnog.'}</p>`)}`;

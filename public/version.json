@@ -1,9 +1,9 @@
 {
-  "version": "1.6.0",
-  "name": "Transferi",
+  "version": "1.7.0",
+  "name": "Samo Barcelona",
   "notes": [
-    "Novi izvori za transfere: Fabrizio Romano (YouTube i Daily Briefing) i Gerard Romero (Jijantes).",
-    "Tab Transferi sad ima i potvrđene transfere i glasine, sa oznakom Glasina.",
-    "Romanov Here we go o Barceloni stiže kao obavještenje."
+    "Vijesti su sad samo o Barceloni, iz svih izvora.",
+    "Novi izvori: RAC1 i Ara. Uz vijest piše i ime novinara.",
+    "Nove vijesti stižu svakih 5 minuta, i tokom utakmice."
   ]
 }
